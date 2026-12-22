@@ -3,15 +3,23 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useFamily } from "../../context/FamilyContext";
 import "./KidCard.css";
+import { ACCENT_PALETTE as ACCENT_COLORS } from "../../util/accentPalette";
 
-const ACCENT_COLORS = [
-  { name: "Orange", light: "#ff9d57", deep: "#f07a45" },
-  { name: "Blue",   light: "#8fc4ff", deep: "#3f84db" },
-  { name: "Teal",   light: "#4fc7b5", deep: "#2f9f8f" },
-  { name: "Purple", light: "#b99cff", deep: "#7e60df" },
-  { name: "Pink",   light: "#ff8db7", deep: "#c22f7e" },
-  { name: "Yellow", light: "#ffd97a", deep: "#e6a800" },
+const HERO_RANKS = [
+  { key: "rookie",   name: "Rookie Hero",   emoji: "🌱", defaultMin: 0    },
+  { key: "rising",   name: "Rising Hero",   emoji: "⚡", defaultMin: 100  },
+  { key: "champion", name: "Champion Hero", emoji: "🔥", defaultMin: 250  },
+  { key: "legend",   name: "Legend Hero",   emoji: "🪐", defaultMin: 500  },
+  { key: "ultimate", name: "Ultimate Hero", emoji: "👑", defaultMin: 1000 },
 ];
+function getRank(points, thresholds) {
+  let current = HERO_RANKS[0];
+  for (const r of HERO_RANKS) {
+    const min = thresholds?.[r.key] ?? r.defaultMin;
+    if (points >= min) current = r;
+  }
+  return current;
+}
 
 const BUBBLES = [
   { w:22, h:22, left:"12%",  top:"42%",    anim:"bub1", dur:"4s",   delay:"0s" },
@@ -23,11 +31,12 @@ const BUBBLES = [
 
 export default function KidCard({ kid, familyId }) {
   const { setSession } = useAuth();
-  const { updateKid } = useFamily();
+  const { family, updateKid } = useFamily();
   const navigate = useNavigate();
   const [showPicker, setShowPicker] = useState(false);
 
   const accent = ACCENT_COLORS.find(c => c.deep === kid.accentColour) || ACCENT_COLORS[0];
+  const rank = getRank(kid.points || 0, family?.heroThresholds);
   const money = Math.floor((kid.points / (kid.pointsPerDollarReward || 20)) * (kid.dollarRewardValue || 1));
 
   const handleColorPick = async (e, color) => {
@@ -73,7 +82,13 @@ export default function KidCard({ kid, familyId }) {
             <span className="avatar-letter">{kid.name[0].toUpperCase()}</span>
           </div>
         </div>
-        <h2 className="kid-name">{kid.name}</h2>
+        <div className="kid-name-block">
+          <h2 className="kid-name">
+            {kid.name}
+            <span className="kid-card-rank-emoji" aria-hidden="true">{rank.emoji}</span>
+          </h2>
+          <p className="kid-card-rank-title">{rank.name}</p>
+        </div>
         {kid.awaiting?.length > 0 && <span className="pending-badge">{kid.awaiting.length}</span>}
       </div>
 

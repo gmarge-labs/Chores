@@ -1,47 +1,94 @@
 import React, { useState } from "react";
 import { useFamily } from "../../context/FamilyContext";
 import "./ReportsModal.css";
-
-const MOCK_DATA = {
-  k1: { name: "Simra", accent: "#f07a45", accentLight: "#ff9d57",
-    today: { earned:45, spent:50, chores:[{name:"Make bed",pts:10,done:true},{name:"Do dishes",pts:15,done:true},{name:"Tidy room",pts:20,done:false}], rewards:[{name:"Stay up late",pts:50}] },
-    week:  { earned:210, spent:130, chores:[{name:"Make bed",pts:10,done:true},{name:"Do dishes",pts:15,done:true},{name:"Vacuum",pts:25,done:true},{name:"Homework",pts:30,done:false}], rewards:[{name:"Stay up late",pts:50},{name:"Movie night",pts:80}] },
-    month: { earned:780, spent:190, chores:[{name:"Make bed",pts:10,done:true},{name:"Do dishes",pts:15,done:true},{name:"Vacuum",pts:25,done:true},{name:"Homework",pts:30,done:true},{name:"Laundry",pts:40,done:false}], rewards:[{name:"Stay up late",pts:50},{name:"Movie night",pts:80},{name:"Extra screen time",pts:60}] },
-  },
-  k2: { name: "Rayyan", accent: "#3f84db", accentLight: "#8fc4ff",
-    today: { earned:30, spent:0, chores:[{name:"Make bed",pts:10,done:true},{name:"Read book",pts:20,done:true},{name:"Set table",pts:10,done:false}], rewards:[] },
-    week:  { earned:150, spent:70, chores:[{name:"Make bed",pts:10,done:true},{name:"Read book",pts:20,done:true},{name:"Set table",pts:10,done:true},{name:"Feed pet",pts:15,done:false}], rewards:[{name:"Game time",pts:70}] },
-    month: { earned:620, spent:120, chores:[{name:"Make bed",pts:10,done:true},{name:"Read book",pts:20,done:true},{name:"Set table",pts:10,done:true},{name:"Feed pet",pts:15,done:true},{name:"Clean desk",pts:20,done:false}], rewards:[{name:"Game time",pts:70},{name:"Stay up late",pts:50}] },
-  },
-  k3: { name: "Jinan", accent: "#2f9f8f", accentLight: "#4fc7b5",
-    today: { earned:20, spent:0, chores:[{name:"Make bed",pts:10,done:true},{name:"Brush teeth",pts:5,done:true},{name:"Pack bag",pts:10,done:false}], rewards:[] },
-    week:  { earned:95, spent:0, chores:[{name:"Make bed",pts:10,done:true},{name:"Brush teeth",pts:5,done:true},{name:"Pack bag",pts:10,done:true},{name:"Water plants",pts:15,done:false}], rewards:[] },
-    month: { earned:410, spent:120, chores:[{name:"Make bed",pts:10,done:true},{name:"Brush teeth",pts:5,done:true},{name:"Pack bag",pts:10,done:true},{name:"Water plants",pts:15,done:true},{name:"Help cook",pts:25,done:false}], rewards:[{name:"Toy store trip",pts:120}] },
-  },
-};
+import { ACCENT_PALETTE, lightFor } from "../../util/accentPalette";
 
 const PERIODS = [{id:"today",label:"Today"},{id:"week",label:"This Week"},{id:"month",label:"This Month"}];
+
+// Period start in epoch ms. "today" = local-midnight; week/month = rolling 7/30d.
+function periodStartMs(period) {
+  const now = new Date();
+  if (period === "today") {
+    const d = new Date(now);
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+  if (period === "week")  return now.getTime() - 7  * 24 * 60 * 60 * 1000;
+  if (period === "month") return now.getTime() - 30 * 24 * 60 * 60 * 1000;
+  return 0;
+}
+
+// Pull a usable timestamp out of a Firestore claim/notification entry. Older
+// entries may have been written as numeric ms; newer ones might be Firestore
+// Timestamp objects. Default to 0 (= always before period start) so missing
+// timestamps don't accidentally fall into the period.
+function tsOf(x) {
+  if (!x) return 0;
+  if (typeof x === "number") return x;
+  if (x.seconds) return x.seconds * 1000;
+  if (x.toMillis) return x.toMillis();
+  return 0;
+}
+
+// Compute one kid's per-period stats from real Firestore data.
+// Limitations: tasks don't carry a completion timestamp, so the chores list
+// shows current status only and task earnings count points from tasks that
+// are currently in `status: "completed"`. Bonus/penalty notifications and
+// reward claims have timestamps and are filtered properly.
+function buildStats(kid, kidTasks, period) {
+  const start = periodStartMs(period);
+  const now = Date.now();
+
+  const completed = kidTasks.filter(t => t.status === "completed");
+  const taskEarned = completed.reduce((s, t) => s + (t.points || 0), 0);
+
+  const notifs = (kid.notifications || []).filter(n => {
+    const t = tsOf(n.ts);
+    return t >= start && t <= now;
+  });
+  const bonusPoints   = notifs.filter(n => n.kind === "bonus")  .reduce((s,n) => s + (n.points || 0), 0);
+  const penaltyPoints = notifs.filter(n => n.kind === "penalty").reduce((s,n) => s + (n.points || 0), 0);
+
+  const claims = (kid.claims || []).filter(c => {
+    const t = tsOf(c.claimedAt);
+    return t >= start && t <= now;
+  });
+  const claimsCost = claims.reduce((s, c) => s + (c.cost || 0), 0);
+
+  return {
+    earned: taskEarned + bonusPoints,
+    spent:  claimsCost + penaltyPoints,
+    chores: kidTasks.map(t => ({
+      name: t.title,
+      pts:  t.points || 0,
+      done: t.status === "completed",
+    })),
+    rewards: claims.map(c => ({ name: c.name, pts: c.cost || 0 })),
+  };
+}
 
 export default function ReportsModal({ onClose }) {
   const [period, setPeriod] = useState("week");
   const [selectedKid, setSelectedKid] = useState(null);
-  const { kids: realKids } = useFamily();
-  // Use real kids' name + colour, fall back to mock data for the per-period stats
-  const kids = (realKids && realKids.length > 0)
-    ? realKids.map(rk => {
-        // Pick any mock data block as a stat fallback (use first mock entry)
-        const fallbackStats = MOCK_DATA[Object.keys(MOCK_DATA)[0]] || {};
-        return {
-          id: rk.id,
-          name: rk.name,
-          accent: rk.accentColour || "#f07a45",
-          accentLight: rk.accentLight || "#ff9d57",
-          today: fallbackStats.today,
-          week: fallbackStats.week,
-          month: fallbackStats.month,
-        };
-      })
-    : Object.entries(MOCK_DATA).map(([id,d]) => ({id,...d}));
+  const { kids: realKids, tasks: realTasks } = useFamily();
+
+  // Build per-kid display objects from real data (no mock fallback). If there
+  // are no kids yet, render an empty state instead of fake families.
+  const kids = (realKids || []).map(rk => {
+    const accentDeep  = rk.accentColour || ACCENT_PALETTE[0].deep;
+    const accentLight = lightFor(accentDeep);
+    const kidTasks    = (realTasks || []).filter(t => t.kidId === rk.id);
+    return {
+      id: rk.id,
+      name: rk.name,
+      accent: accentDeep,
+      accentLight,
+      today: buildStats(rk, kidTasks, "today"),
+      week:  buildStats(rk, kidTasks, "week"),
+      month: buildStats(rk, kidTasks, "month"),
+    };
+  });
+
   const kid = selectedKid ? kids.find(k => k.id === selectedKid) : null;
   const pd = kid ? kid[period] : null;
   const net = pd ? pd.earned - pd.spent : 0;
@@ -52,7 +99,7 @@ export default function ReportsModal({ onClose }) {
 
         <div className="reports-header">
           <h2 className="reports-title">✨ Reports</h2>
-          <button className="reports-close" onClick={onClose}>×</button>
+          <button className="reports-close" onClick={onClose} aria-label="Close reports">×</button>
         </div>
 
         <div className="reports-period-bar">
@@ -62,13 +109,19 @@ export default function ReportsModal({ onClose }) {
         </div>
 
         {/* Summary view */}
-        {!selectedKid && (
+        {!selectedKid && kids.length === 0 && (
+          <div className="reports-empty" style={{ padding: "40px 20px" }}>
+            <span style={{fontSize:"2.4rem"}}>📊</span>
+            <p>No kids yet. Add one in Settings → Edit Profile to start seeing reports.</p>
+          </div>
+        )}
+        {!selectedKid && kids.length > 0 && (
           <div className="reports-summary-grid">
             {kids.map(k => {
               const d = k[period];
               const done = d.chores.filter(c=>c.done).length;
               const total = d.chores.length;
-              const pct = Math.round((done/total)*100);
+              const pct = total > 0 ? Math.round((done/total)*100) : 0;
               return (
                 <button key={k.id} className="reports-kid-card"
                   style={{"--kid-accent":k.accent,"--kid-light":k.accentLight}}

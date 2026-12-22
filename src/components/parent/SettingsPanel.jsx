@@ -1,14 +1,6 @@
 import { useState } from "react";
 import "./SettingsPanel.css";
-
-const ACCENT_COLORS = [
-  { name: "Orange", light: "#ff9d57", deep: "#f07a45" },
-  { name: "Blue",   light: "#8fc4ff", deep: "#3f84db" },
-  { name: "Teal",   light: "#4fc7b5", deep: "#2f9f8f" },
-  { name: "Purple", light: "#b99cff", deep: "#7e60df" },
-  { name: "Pink",   light: "#ff8db7", deep: "#c22f7e" },
-  { name: "Yellow", light: "#ffd97a", deep: "#e6a800" },
-];
+import { ACCENT_PALETTE as ACCENT_COLORS } from "../../util/accentPalette";
 
 export default function SettingsPanel({ kid, accent, onUpdate }) {
   const [name, setName] = useState(kid.name);

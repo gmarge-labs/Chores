@@ -1,39 +1,47 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { signInWithCustomToken } from "firebase/auth";
+import { auth } from "../../firebase/config";
 import { useAuth } from "../../context/AuthContext";
+import { useFamily } from "../../context/FamilyContext";
 import Background from "../shared/Background";
 import RainbowTitle from "../shared/RainbowTitle";
+import { ACCENT_PALETTE, lightFor } from "../../util/accentPalette";
+import { trackEvent } from "../../util/analytics";
 import "./KidLogin.css";
 
-const MOCK_KIDS = [
-  { id: "k1", name: "Simra",  accentColour: "#f07a45", accentLight: "#ff9d57", pin: "1234" },
-  { id: "k2", name: "Rayyan", accentColour: "#3f84db", accentLight: "#8fc4ff", pin: "5678" },
-  { id: "k3", name: "Jinan",  accentColour: "#2f9f8f", accentLight: "#4fc7b5", pin: "9012" },
-];
+const KID_LOGIN_URL = "https://us-central1-chores-c605d.cloudfunctions.net/kidLogin";
 
+// defaultMin used when family has no heroThresholds override yet.
 const HERO_RANKS = [
-  { key: "rookie",   name: "Rookie Hero",   emoji: "🌱", min:    0 },
-  { key: "rising",   name: "Rising Hero",   emoji: "⚡", min:  100 },
-  { key: "champion", name: "Champion Hero", emoji: "🔥", min:  250 },
-  { key: "legend",   name: "Legend Hero",   emoji: "🪐", min:  500 },
-  { key: "ultimate", name: "Ultimate Hero", emoji: "👑", min: 1000 },
+  { key: "rookie",   name: "Rookie Hero",   emoji: "🌱", defaultMin:    0 },
+  { key: "rising",   name: "Rising Hero",   emoji: "⚡", defaultMin:  100 },
+  { key: "champion", name: "Champion Hero", emoji: "🔥", defaultMin:  250 },
+  { key: "legend",   name: "Legend Hero",   emoji: "🪐", defaultMin:  500 },
+  { key: "ultimate", name: "Ultimate Hero", emoji: "👑", defaultMin: 1000 },
 ];
 
-const MOCK_KID_POINTS = { k1: 149, k2: 100, k3: 105 };
-
-function getRank(points) {
+function getRank(points, thresholds) {
   let current = HERO_RANKS[0];
-  for (const r of HERO_RANKS) if (points >= r.min) current = r;
+  for (const r of HERO_RANKS) {
+    const min = thresholds?.[r.key] ?? r.defaultMin;
+    if (points >= min) current = r;
+  }
   return current;
 }
 
 export default function KidLogin() {
   const navigate = useNavigate();
   const { setSession } = useAuth();
+  const { kids, family } = useFamily();
   const [selectedKid, setSelectedKid] = useState(null);
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [shake, setShake] = useState(false);
+
+  const deviceFamilyId = (typeof window !== "undefined")
+    ? localStorage.getItem("ch_device_familyId")
+    : null;
 
   const handleKidSelect = (kid) => {
     setSelectedKid(kid);
@@ -41,29 +49,97 @@ export default function KidLogin() {
     setError("");
   };
 
+  // Validate PIN server-side via Cloud Function. On success we get a custom
+  // Firebase auth token that carries kid claims; signInWithCustomToken then
+  // upgrades the anonymous auth context into a kid-scoped one.
+  const submitLogin = async (pinToSubmit) => {
+    try {
+      const res = await fetch(KID_LOGIN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          familyId: deviceFamilyId,
+          kidId: selectedKid.id,
+          pin: pinToSubmit,
+        }),
+      });
+      if (!res.ok) {
+        // Both 401 (wrong PIN) and 404 (kid not found) → same UX.
+        setShake(true);
+        setError("Wrong PIN, try again!");
+        setTimeout(() => { setPin(""); setShake(false); setError(""); }, 1200);
+        return;
+      }
+      const { customToken } = await res.json();
+      await signInWithCustomToken(auth, customToken);
+      setSession({ role: "kid", kidId: selectedKid.id, familyId: deviceFamilyId });
+      trackEvent("kid_login_success");
+      navigate("/kid");
+    } catch (e) {
+      console.warn("[KidLogin] kidLogin failed:", e.message);
+      setShake(true);
+      setError("Couldn't sign in. Try again.");
+      setTimeout(() => { setPin(""); setShake(false); setError(""); }, 1200);
+    }
+  };
+
   const handlePinInput = (digit) => {
     if (pin.length >= 4) return;
     const newPin = pin + digit;
     setPin(newPin);
-    if (newPin.length === 4) {
-      setTimeout(() => {
-        if (newPin === selectedKid.pin) {
-          setSession({ role: "kid", kidId: selectedKid.id });
-          navigate("/kid");
-        } else {
-          setShake(true);
-          setError("Wrong PIN, try again!");
-          setTimeout(() => { setPin(""); setShake(false); setError(""); }, 1200);
-        }
-      }, 200);
-    }
+    if (newPin.length === 4) submitLogin(newPin);
+  };
+
+  const handleEnter = () => {
+    if (pin.length === 4) submitLogin(pin);
+    // If < 4 digits, do nothing — the empty pin-dots already show progress.
   };
 
   const handleBackspace = () => setPin(p => p.slice(0, -1));
 
+  // Empty / loading states ---------------------------------------------------
+  if (!deviceFamilyId) {
+    return (
+      <div className="kid-login-page">
+        <Background />
+        <div className="kid-login-header"><RainbowTitle size="md" /></div>
+        <div className="kid-login-content">
+          <p className="kid-login-prompt">Ask a parent to set up this device first ✦</p>
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "20px", maxWidth: "320px", width: "100%" }}>
+            <button className="ch-btn ch-btn--success ch-btn--md ch-btn--full" onClick={() => navigate("/login")}>
+              Parent login
+            </button>
+            <button className="ch-btn ch-btn--ghost ch-btn--md ch-btn--full" onClick={() => navigate("/")}>
+              ← Back
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (!family || !kids || kids.length === 0) {
+    return (
+      <div className="kid-login-page">
+        <Background />
+        <div className="kid-login-header"><RainbowTitle size="md" /></div>
+        <div className="kid-login-content">
+          <p className="kid-login-prompt">Loading family…</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="kid-login-page">
       <Background />
+
+      <button
+        className="ch-btn ch-btn--ghost ch-btn--sm"
+        style={{ position: "fixed", top: "16px", left: "16px", zIndex: 10 }}
+        onClick={() => selectedKid ? handleKidSelect(null) : navigate("/")}
+      >
+        ← Back
+      </button>
 
       <div className="kid-login-header">
         <RainbowTitle size="md" />
@@ -74,14 +150,18 @@ export default function KidLogin() {
         <div className="kid-login-content">
           <p className="kid-login-prompt">Who are you?</p>
           <div className="kid-avatar-grid">
-            {MOCK_KIDS.map(kid => (
+            {kids.map((kid, idx) => {
+              // Robust accent colors: missing or unrecognized colors fall back
+              // to a palette entry by index so every tile renders glassy.
+              const deep = kid.accentColour || ACCENT_PALETTE[idx % ACCENT_PALETTE.length].deep;
+              const light = lightFor(deep) || ACCENT_PALETTE[idx % ACCENT_PALETTE.length].light;
+              return (
               <button
                 key={kid.id}
                 className="kid-avatar-tile"
-                style={{ '--accent': kid.accentColour, '--accent-light': kid.accentLight }}
-                onClick={() => handleKidSelect(kid)}
+                style={{ '--accent': deep, '--accent-light': light }}
+                onClick={() => handleKidSelect({ ...kid, accentColour: deep })}
               >
-                <span className="kid-rank-overlay" aria-hidden="true">{getRank(MOCK_KID_POINTS[kid.id] || 0).emoji}</span>
                 <span className="tile-bubbles" aria-hidden="true">
                   <span/><span/><span/><span/><span/>
                 </span>
@@ -89,9 +169,15 @@ export default function KidLogin() {
                   <span className="avatar-shimmer" aria-hidden="true"/>
                   <span className="avatar-letter">{kid.name[0]}</span>
                 </div>
-                <h2 className="kid-avatar-name">{kid.name}</h2>
+                <h2 className="kid-avatar-name">
+                  {kid.name}
+                  <span className="kid-rank-overlay" aria-hidden="true">
+                    {getRank(kid.points || 0, family?.heroThresholds).emoji}
+                  </span>
+                </h2>
               </button>
-            ))}
+              );
+            })}
           </div>
         </div>
       ) : (
@@ -99,7 +185,7 @@ export default function KidLogin() {
         <div className="kid-login-content">
           <div
             className="kid-pin-card"
-            style={{ '--accent': selectedKid.accentColour, '--accent-light': selectedKid.accentLight }}
+            style={{ '--accent': selectedKid.accentColour, '--accent-light': lightFor(selectedKid.accentColour) }}
           >
             <span className="tile-bubbles" aria-hidden="true">
               <span/><span/><span/><span/><span/>
@@ -128,7 +214,12 @@ export default function KidLogin() {
               {[1,2,3,4,5,6,7,8,9].map(n => (
                 <button key={n} className="pin-btn" onClick={() => handlePinInput(String(n))}>{n}</button>
               ))}
-              <button className="pin-btn pin-btn--back" onClick={() => handleKidSelect(null)}>←</button>
+              <button
+                className="pin-btn pin-btn--enter"
+                onClick={handleEnter}
+                aria-label="Submit PIN"
+                disabled={pin.length !== 4}
+              >↵</button>
               <button className="pin-btn" onClick={() => handlePinInput("0")}>0</button>
               <button className="pin-btn pin-btn--del" onClick={handleBackspace}>⌫</button>
             </div>

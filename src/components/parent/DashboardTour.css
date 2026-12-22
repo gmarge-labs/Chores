@@ -1,0 +1,93 @@
+.dashboard-tour {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 100;
+  width: 300px;
+  padding: 18px 20px 14px;
+  border-radius: 22px;
+  border: 2px solid rgba(255,255,255,0.7);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(255,200,100,0.45), transparent 50%),
+    linear-gradient(155deg, #fff7e8, #ffe4c4);
+  box-shadow:
+    0 18px 48px rgba(20, 14, 36, 0.35),
+    inset 0 1px 0 rgba(255,255,255,0.55);
+  font-family: 'Baloo 2', cursive;
+  animation: tour-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes tour-pop {
+  from { opacity: 0; transform: translateY(20px) scale(0.94); }
+  to   { opacity: 1; transform: translateY(0)    scale(1); }
+}
+
+.tour-skip {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.06);
+  color: rgba(47, 36, 25, 0.55);
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 0.95rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+.tour-skip:hover { background: rgba(0,0,0,0.12); color: rgba(47, 36, 25, 0.85); }
+
+.tour-emoji {
+  font-size: 2rem;
+  line-height: 1;
+  margin: 0 0 6px;
+}
+.tour-title {
+  margin: 0 0 4px;
+  font-weight: 900;
+  font-size: 1.1rem;
+  color: #2a1a00;
+}
+.tour-body {
+  margin: 0 0 14px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: rgba(47, 36, 25, 0.78);
+  line-height: 1.45;
+}
+.tour-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tour-progress {
+  font-weight: 800;
+  font-size: 0.78rem;
+  color: rgba(47, 36, 25, 0.5);
+  letter-spacing: 0.5px;
+}
+.tour-next {
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 0.88rem;
+  color: white;
+  background: linear-gradient(135deg, #ff8a3d, #ff5836);
+  box-shadow: 0 4px 12px rgba(255, 88, 54, 0.3);
+  transition: transform 0.12s, filter 0.15s;
+}
+.tour-next:hover { transform: translateY(-1px); filter: brightness(1.08); }
+
+@media (max-width: 520px) {
+  .dashboard-tour { right: 12px; left: 12px; bottom: 12px; width: auto; }
+}

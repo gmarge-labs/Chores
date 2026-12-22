@@ -3248,3 +3248,284 @@ button.settings-modal-save {
     width: 100% !important;
   }
 }
+
+/* ── Home Assistant settings ────────────────────────────────── */
+.settings-ha-hint {
+  margin: 0 0 14px;
+  font-size: 0.92rem;
+  color: rgba(47, 36, 25, 0.78);
+  line-height: 1.5;
+}
+.settings-ha-hint code {
+  background: rgba(0, 0, 0, 0.06);
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 0.85em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.settings-ha-label {
+  display: block;
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: rgba(47, 36, 25, 0.85);
+  margin: 6px 0 6px;
+}
+.settings-ha-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 2px solid rgba(0, 0, 0, 0.1);
+  background: white;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: rgb(47, 36, 25);
+  outline: none;
+  transition: border-color 0.15s;
+}
+.settings-ha-input:focus { border-color: #ff8a3d; }
+.settings-ha-tip {
+  margin: 8px 0 0;
+  font-size: 0.82rem;
+  color: rgba(47, 36, 25, 0.55);
+  line-height: 1.45;
+}
+
+.settings-ha-template {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1.5px solid rgba(0, 0, 0, 0.06);
+}
+.settings-ha-template-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.settings-ha-template-label {
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: rgba(47, 36, 25, 0.88);
+}
+.settings-ha-reset {
+  background: rgba(0, 0, 0, 0.05);
+  border: none;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.78rem;
+  color: rgba(47, 36, 25, 0.6);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.settings-ha-reset:hover { background: rgba(0, 0, 0, 0.1); color: rgba(47, 36, 25, 0.9); }
+
+.settings-ha-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(0, 0, 0, 0.1);
+  background: white;
+  font-family: inherit;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: rgb(47, 36, 25);
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.15s;
+  line-height: 1.45;
+}
+.settings-ha-textarea:focus { border-color: #ff8a3d; }
+
+.settings-ha-placeholders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.settings-ha-placeholder {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgba(47, 36, 25, 0.65);
+  background: rgba(0, 0, 0, 0.05);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.settings-ha-save {
+  margin-top: 8px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 0.95rem;
+  color: white;
+  background: linear-gradient(135deg, #ff8a3d, #ff5836);
+  box-shadow: 0 6px 16px rgba(255, 88, 54, 0.3);
+  transition: transform 0.12s, filter 0.15s;
+}
+.settings-ha-save:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+.settings-ha-save:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* ── Notifications tab ──────────────────────────────────────── */
+.settings-notif-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1.5px solid rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  transition: background 0.15s;
+  margin: 6px 0 8px;
+}
+.settings-notif-toggle:hover { background: rgba(255, 255, 255, 0.7); }
+.settings-notif-toggle input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: #ff5836;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.settings-notif-toggle-text {
+  font-family: 'Baloo 2', cursive;
+  font-weight: 800;
+  font-size: 0.98rem;
+  color: rgba(47, 36, 25, 0.88);
+}
+.settings-notif-saved {
+  margin: 8px 0 0;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(80, 200, 120, 0.18);
+  color: #1a5a2a;
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+/* ── Danger zone ────────────────────────────────────────────── */
+.settings-danger {
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: rgba(220, 80, 80, 0.08);
+  border: 2px solid rgba(220, 80, 80, 0.35);
+}
+.settings-danger-title {
+  margin: 0 0 12px;
+  font-family: 'Baloo 2', cursive;
+  font-weight: 900;
+  font-size: 1.3rem;
+  color: #7a1a1a;
+}
+.settings-danger-blurb {
+  margin: 0 0 12px;
+  color: rgba(47, 36, 25, 0.8);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.settings-danger-label {
+  display: block;
+  margin: 16px 0 8px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: rgba(47, 36, 25, 0.85);
+}
+.settings-danger-label code {
+  background: rgba(0, 0, 0, 0.08);
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+}
+.settings-danger-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 2px solid rgba(220, 80, 80, 0.45);
+  background: white;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: rgb(47, 36, 25);
+  outline: none;
+  transition: border-color 0.15s;
+  box-sizing: border-box;
+}
+.settings-danger-input:focus { border-color: #c22f2f; }
+.settings-danger-error {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(220, 80, 80, 0.18);
+  color: #7a1a1a;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+.settings-danger-btn {
+  width: 100%;
+  margin-top: 14px;
+  padding: 13px 22px;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  font-family: 'Baloo 2', cursive;
+  font-weight: 900;
+  font-size: 1rem;
+  color: white;
+  background: linear-gradient(135deg, #ff6b6b, #c22f2f);
+  box-shadow: 0 6px 16px rgba(194, 47, 47, 0.4);
+  transition: transform 0.12s, filter 0.15s;
+}
+.settings-danger-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+.settings-danger-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.settings-ha-tz-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.settings-ha-tz-row .settings-ha-input { flex: 1; }
+
+.settings-ha-quiet-row {
+  margin-top: 14px;
+}
+.settings-ha-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: rgba(47, 36, 25, 0.85);
+  cursor: pointer;
+}
+.settings-ha-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #ff5836;
+  cursor: pointer;
+}
+.settings-ha-quiet-times {
+  display: flex;
+  gap: 12px;
+  margin-top: 10px;
+}
+.settings-ha-quiet-field {
+  flex: 1;
+}
+.settings-ha-quiet-field .settings-ha-label {
+  margin-top: 0;
+}

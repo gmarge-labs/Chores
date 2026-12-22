@@ -129,6 +129,14 @@
 }
 
 /* ── Name ───────────────────────────────────────────────────── */
+.kid-name-block {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+}
 .kid-name {
   font-family: 'Baloo 2', cursive;
   font-size: 32px;
@@ -136,11 +144,25 @@
   color: rgb(47,36,25);
   position: relative;
   z-index: 2;
-  line-height: 1.2;
-  flex: 1;
-  margin: 0;
   line-height: 1.1;
-  flex: 1;
+  margin: 0;
+}
+.kid-card-rank-emoji {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 1.2em;
+  vertical-align: middle;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.18));
+}
+.kid-card-rank-title {
+  font-family: 'Baloo 2', cursive;
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: rgba(255,255,255,0.95);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin: 2px 0 0 0;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.25);
 }
 .pending-badge {
   background: #ff4444;

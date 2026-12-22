@@ -1,0 +1,99 @@
+rules_version = '2';
+
+// =============================================================================
+// ChoreHeroes Firestore rules — per-family write isolation + read isolation
+// =============================================================================
+// Writes are scoped by custom claims `{familyId, role}` minted by the
+// `kidLogin` and `setParentClaims` Cloud Functions. A request without the
+// matching `familyId` claim cannot write to that family's data.
+//
+// Reads:
+//   - Family doc itself: any authed user (Login.jsx queries by parentEmailLower
+//     before claims are minted).
+//   - Kid public docs: any authed user (KidLogin avatar grid runs before the
+//     kid has a session).
+//   - Kid secrets (PINs): parent of this family OR the matching kid only.
+//   - Other subcollections (tasks, libraries, quest, email_events, ...):
+//     members only.
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthed() {
+      return request.auth != null;
+    }
+    function isMember(familyId) {
+      return request.auth != null
+        && request.auth.token.familyId == familyId;
+    }
+    function isParent(familyId) {
+      return isMember(familyId)
+        && request.auth.token.role == 'parent';
+    }
+    function isKidSelf(familyId, kidId) {
+      return isMember(familyId)
+        && request.auth.token.kidId == kidId;
+    }
+
+    match /families/{familyId} {
+
+      // Family doc itself — public-readable so the parent-login email lookup
+      // works before claims are minted. The doc contains no secrets.
+      allow read: if isAuthed();
+
+      // Family doc creation — any authed user, but they must declare
+      // themselves as the owner. CreateAccount uses this before claims are
+      // minted (claims are minted right after, before subcollection writes).
+      allow create: if isAuthed()
+        && request.resource.data.ownerUid == request.auth.uid;
+
+      // Update / delete the family doc itself: parent of this family only.
+      allow update, delete: if isParent(familyId);
+
+      // Kid public docs — readable by any authed user (avatar grid in
+      // KidLogin runs before the kid has a session). PINs live elsewhere
+      // (see kid_secrets below) so this exposes nothing sensitive.
+      match /kids/{kidId} {
+        allow read:  if isAuthed();
+        allow write: if isMember(familyId);
+      }
+
+      // Kid PINs — private. Only the family's parent or the kid themselves
+      // can read; only family members can write. No catch-all rule applies
+      // here — Firestore unions rules across matching blocks, so a wider
+      // catch-all would silently grant other members read access to siblings'
+      // PINs. Explicit-path-only is the safe pattern.
+      match /kid_secrets/{kidId} {
+        allow read:  if isParent(familyId) || isKidSelf(familyId, kidId);
+        allow write: if isMember(familyId);
+      }
+
+      // Tasks subcollection — members only.
+      match /tasks/{taskId} {
+        allow read, write: if isMember(familyId);
+      }
+
+      // Libraries doc(s) — members only.
+      match /libraries/{doc} {
+        allow read, write: if isMember(familyId);
+      }
+
+      // Quest doc(s) — members only.
+      match /quest/{doc} {
+        allow read, write: if isMember(familyId);
+      }
+    }
+
+    // Email-event log — write-only by Cloud Function admin (rules don't apply
+    // to admin SDK). Block client reads/writes entirely.
+    match /email_events/{event} {
+      allow read, write: if false;
+    }
+
+    // Anything else outside /families is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

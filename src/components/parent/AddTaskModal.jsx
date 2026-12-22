@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLibraries } from "../../context/LibrariesContext";
 import "./AddTaskModal.css";
 import { TASK_ICONS } from "../shared/icons";
+import { ACCENT_PALETTE, lightFor } from "../../util/accentPalette";
 
 const SCHEDULES = ["Daily", "Weekly", "One-time"];
 const TIMES = ["5:30 AM","6:00 AM","7:00 AM","8:00 AM","9:00 AM","10:00 AM","11:00 AM","12:00 PM","1:00 PM","2:00 PM","3:00 PM","4:00 PM","5:00 PM","6:00 PM","7:00 PM","8:00 PM","9:00 PM"];
@@ -33,7 +34,17 @@ export default function AddTaskModal({ kid, accent, allKids, onAdd, onClose }) {
     if (!title.trim()) { setError("Please enter a task name"); return; }
     if (assignedKids.length === 0) { setError("Please select at least one kid"); return; }
     const finalPoints = customPoints !== "" ? parseInt(customPoints) || points : points;
-    const task = { id: "t" + Date.now(), emoji: newTaskEmoji, title: title.trim(), meta: `${schedule} • ${time}`, points: finalPoints };
+    // schedule is the UI label ("Daily" | "Weekly" | "One-time"); normalize to
+    // the lowercase, hyphenated key the data layer uses.
+    const scheduleKey = schedule.toLowerCase().replace(/\s+/g, "-");
+    const task = {
+      id: "t" + Date.now(),
+      emoji: newTaskEmoji,
+      title: title.trim(),
+      meta: `${schedule} • ${time}`,
+      points: finalPoints,
+      schedule: scheduleKey,
+    };
     onAdd(task, assignedKids);
     if (saveToLib) {
       const libTask = { emoji: newTaskEmoji, title: title.trim(), schedule, time, points: finalPoints };
@@ -157,17 +168,22 @@ export default function AddTaskModal({ kid, accent, allKids, onAdd, onClose }) {
           <div className="modal-field">
             <label className="modal-label">Assign to</label>
             <div className="modal-kids-row">
-              {allKids.map(k => (
+              {allKids.map((k, idx) => {
+                const fallback = ACCENT_PALETTE[idx % ACCENT_PALETTE.length];
+                const deep = k.accentColour || fallback.deep;
+                const light = k.accentLight || lightFor(deep) || fallback.light;
+                return (
                 <button
                   key={k.id}
                   className={`modal-kid-chip${assignedKids.includes(k.id) ? " active" : ""}`}
-                  style={{ "--accent": k.accentColour, "--accent-light": k.accentLight || k.accentColour }}
+                  style={{ "--accent": deep, "--accent-light": light }}
                   onClick={() => toggleKid(k.id)}
                 >
                   <span className="modal-kid-avatar">{k.name[0]}</span>
                   {k.name}
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -196,10 +212,11 @@ export default function AddTaskModal({ kid, accent, allKids, onAdd, onClose }) {
             </div>}
             {taskLibrary.map((t, i) => (
               <button key={i} className="modal-lib-item" onClick={() => {
-                setTitle(t.title);
-                setSchedule(t.schedule);
-                setTime(t.time);
-                setPoints(t.points);
+                if (t.emoji) setNewTaskEmoji(t.emoji);
+                if (t.title != null) setTitle(t.title);
+                if (t.schedule) setSchedule(t.schedule);
+                if (t.time) setTime(t.time);
+                if (typeof t.points === "number") setPoints(t.points);
                 setCustomPoints("");
                 setShowLibrary(false);
               }}>

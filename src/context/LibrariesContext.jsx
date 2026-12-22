@@ -1,4 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { db } from "../firebase/config";
+import { doc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
+import { useFamily } from "./FamilyContext";
 
 const LibrariesContext = createContext(null);
 
@@ -37,24 +40,144 @@ function loadHistory() {
 }
 
 export function LibrariesProvider({ children }) {
-  const [bonusLibrary, setBonusLibrary] = useState([]);
-  const [taskLibrary, setTaskLibrary] = useState([]);
-  const [rewardLibrary, setRewardLibrary] = useState([]);
-  const [activeQuest, setActiveQuest] = useState(loadQuest);
-  const [questHistory, setQuestHistory] = useState(loadHistory);
+  const { family } = useFamily();
+  // Raw setters drive local state; the wrapped setters below also write to Firestore.
+  const [bonusLibrary, setBonusLibraryRaw] = useState([]);
+  const [taskLibrary, setTaskLibraryRaw] = useState([]);
+  const [rewardLibrary, setRewardLibraryRaw] = useState([]);
+  const [penaltyLibrary, setPenaltyLibraryRaw] = useState([]);
+  // loadQuest/loadHistory still seed initial state from localStorage so the migration
+  // path below has something to copy into Firestore the first time a family loads.
+  const [activeQuest, setActiveQuestRaw] = useState(loadQuest);
+  const [questHistory, setQuestHistoryRaw] = useState(loadHistory);
 
-  // Persist whenever quest changes
+  // Subscribe to families/{familyId}/libraries/main — single doc holding all three lists.
+  // Resubscribes when family.id changes; clears local state when no family is loaded.
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, activeQuest === null ? "null" : JSON.stringify(activeQuest));
-    } catch (e) {}
-  }, [activeQuest]);
+    if (!family?.id) {
+      setTaskLibraryRaw([]);
+      setBonusLibraryRaw([]);
+      setRewardLibraryRaw([]);
+      setPenaltyLibraryRaw([]);
+      return;
+    }
+    const ref = doc(db, "families", family.id, "libraries", "main");
+    const unsubscribe = onSnapshot(
+      ref,
+      (snap) => {
+        const data = snap.data() || {};
+        setTaskLibraryRaw(data.taskLibrary || []);
+        setBonusLibraryRaw(data.bonusLibrary || []);
+        setRewardLibraryRaw(data.rewardLibrary || []);
+        setPenaltyLibraryRaw(data.penaltyLibrary || []);
+      },
+      (err) => console.warn("[Libraries] subscription:", err.message)
+    );
+    return unsubscribe;
+  }, [family?.id]);
 
+  // Wrap each library setter so consumers can keep using setX(prev => next) ergonomics
+  // while the change also persists to Firestore. The onSnapshot above will echo the
+  // server-confirmed value back into local state.
+  const writeLibraryField = useCallback((field, value) => {
+    if (!family?.id) return;
+    setDoc(
+      doc(db, "families", family.id, "libraries", "main"),
+      { [field]: value },
+      { merge: true }
+    ).catch(err => console.warn(`[Libraries] ${field} write skipped:`, err.message));
+  }, [family?.id]);
+
+  const setTaskLibrary = useCallback((updater) => {
+    const next = typeof updater === "function" ? updater(taskLibrary) : updater;
+    setTaskLibraryRaw(next);
+    writeLibraryField("taskLibrary", next);
+  }, [taskLibrary, writeLibraryField]);
+
+  const setBonusLibrary = useCallback((updater) => {
+    const next = typeof updater === "function" ? updater(bonusLibrary) : updater;
+    setBonusLibraryRaw(next);
+    writeLibraryField("bonusLibrary", next);
+  }, [bonusLibrary, writeLibraryField]);
+
+  const setRewardLibrary = useCallback((updater) => {
+    const next = typeof updater === "function" ? updater(rewardLibrary) : updater;
+    setRewardLibraryRaw(next);
+    writeLibraryField("rewardLibrary", next);
+  }, [rewardLibrary, writeLibraryField]);
+
+  const setPenaltyLibrary = useCallback((updater) => {
+    const next = typeof updater === "function" ? updater(penaltyLibrary) : updater;
+    setPenaltyLibraryRaw(next);
+    writeLibraryField("penaltyLibrary", next);
+  }, [penaltyLibrary, writeLibraryField]);
+
+  // Quest sync — single doc at families/{familyId}/quest/main holds { active, history }.
+  // First load on a family with no doc seeds it from current local state (i.e. localStorage),
+  // making the localStorage → Firestore migration a one-shot copy. After that Firestore is
+  // canonical and the localStorage keys are ignored on subsequent loads.
   useEffect(() => {
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(questHistory));
-    } catch (e) {}
-  }, [questHistory]);
+    if (!family?.id) return;
+    const ref = doc(db, "families", family.id, "quest", "main");
+    let cancelled = false;
+    let unsubscribe = null;
+
+    (async () => {
+      try {
+        const snap = await getDoc(ref);
+        if (cancelled) return;
+        if (!snap.exists()) {
+          await setDoc(ref, {
+            active: activeQuest ?? null,
+            history: questHistory ?? [],
+          });
+        }
+      } catch (err) {
+        console.warn("[Quest] seed check skipped:", err.message);
+      }
+      if (cancelled) return;
+
+      unsubscribe = onSnapshot(
+        ref,
+        (s) => {
+          const data = s.data() || {};
+          if ("active" in data) setActiveQuestRaw(data.active);
+          if ("history" in data) setQuestHistoryRaw(data.history || []);
+        },
+        (err) => console.warn("[Quest] subscription:", err.message)
+      );
+    })();
+
+    return () => {
+      cancelled = true;
+      if (unsubscribe) unsubscribe();
+    };
+    // activeQuest/questHistory captured at mount-time are intentional — they're the
+    // localStorage seed for the migration write. We don't want the effect to re-run
+    // every time those values change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [family?.id]);
+
+  const writeQuestField = useCallback((field, value) => {
+    if (!family?.id) return;
+    setDoc(
+      doc(db, "families", family.id, "quest", "main"),
+      { [field]: value },
+      { merge: true }
+    ).catch(err => console.warn(`[Quest] ${field} write skipped:`, err.message));
+  }, [family?.id]);
+
+  const setActiveQuest = useCallback((updater) => {
+    const next = typeof updater === "function" ? updater(activeQuest) : updater;
+    setActiveQuestRaw(next);
+    writeQuestField("active", next);
+  }, [activeQuest, writeQuestField]);
+
+  const setQuestHistory = useCallback((updater) => {
+    const next = typeof updater === "function" ? updater(questHistory) : updater;
+    setQuestHistoryRaw(next);
+    writeQuestField("history", next);
+  }, [questHistory, writeQuestField]);
 
   const contributeToQuest = (kidId, points) => {
     setActiveQuest(prev => {
@@ -82,6 +205,7 @@ export function LibrariesProvider({ children }) {
     bonusLibrary, setBonusLibrary,
     taskLibrary, setTaskLibrary,
     rewardLibrary, setRewardLibrary,
+    penaltyLibrary, setPenaltyLibrary,
     activeQuest, setActiveQuest,
     questHistory, setQuestHistory,
     contributeToQuest,

@@ -300,7 +300,7 @@ export function FamilyProvider({ children }) {
     }
   }, [familyId, reportSaveError]);
 
-  // Recurring task reset — flips eligible non-due tasks back to "due" when
+  // Recurring task reset — flips approved tasks back to "due" when
   // their next occurrence has come around. "Daily" resets at midnight (start
   // of new local day). "Weekly" resets 7 days after lastResetAt. "One-time"
   // and tasks with no schedule field never recur (back-compat for tasks
@@ -319,7 +319,9 @@ export function FamilyProvider({ children }) {
     const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
     const candidates = (tasksRef.current || []).filter(t => {
-      if (t.status === "due") return false;
+      // Only approved chores come back. One still awaiting approval stays put, so
+      // the kid keeps the points; it recurs once a parent approves it.
+      if (t.status !== "completed") return false;
       // A kid's device only looks after that kid's own chores.
       if (ownKidId && t.kidId !== ownKidId) return false;
       if (!t.schedule || t.schedule === "one-time") return false;

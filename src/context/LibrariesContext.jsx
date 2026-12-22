@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { db } from "../firebase/config";
-import { doc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
+import { doc, setDoc, getDoc, onSnapshot, runTransaction } from "firebase/firestore";
 import { useFamily } from "./FamilyContext";
 
 const LibrariesContext = createContext(null);
@@ -40,7 +40,7 @@ function loadHistory() {
 }
 
 export function LibrariesProvider({ children }) {
-  const { family } = useFamily();
+  const { family, memberKey, reportSaveError } = useFamily();
   // Raw setters drive local state; the wrapped setters below also write to Firestore.
   const [bonusLibrary, setBonusLibraryRaw] = useState([]);
   const [taskLibrary, setTaskLibraryRaw] = useState([]);
@@ -52,9 +52,9 @@ export function LibrariesProvider({ children }) {
   const [questHistory, setQuestHistoryRaw] = useState(loadHistory);
 
   // Subscribe to families/{familyId}/libraries/main — single doc holding all three lists.
-  // Resubscribes when family.id changes; clears local state when no family is loaded.
+  // Resubscribes when the signed-in member changes; clears local state when there is none.
   useEffect(() => {
-    if (!family?.id) {
+    if (!memberKey) {
       setTaskLibraryRaw([]);
       setBonusLibraryRaw([]);
       setRewardLibraryRaw([]);
@@ -74,7 +74,8 @@ export function LibrariesProvider({ children }) {
       (err) => console.warn("[Libraries] subscription:", err.message)
     );
     return unsubscribe;
-  }, [family?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memberKey]);
 
   // Wrap each library setter so consumers can keep using setX(prev => next) ergonomics
   // while the change also persists to Firestore. The onSnapshot above will echo the
@@ -85,8 +86,8 @@ export function LibrariesProvider({ children }) {
       doc(db, "families", family.id, "libraries", "main"),
       { [field]: value },
       { merge: true }
-    ).catch(err => console.warn(`[Libraries] ${field} write skipped:`, err.message));
-  }, [family?.id]);
+    ).catch(err => reportSaveError(`Libraries.${field}`, err));
+  }, [family?.id, reportSaveError]);
 
   const setTaskLibrary = useCallback((updater) => {
     const next = typeof updater === "function" ? updater(taskLibrary) : updater;
@@ -117,7 +118,7 @@ export function LibrariesProvider({ children }) {
   // making the localStorage → Firestore migration a one-shot copy. After that Firestore is
   // canonical and the localStorage keys are ignored on subsequent loads.
   useEffect(() => {
-    if (!family?.id) return;
+    if (!memberKey) return;
     const ref = doc(db, "families", family.id, "quest", "main");
     let cancelled = false;
     let unsubscribe = null;
@@ -156,7 +157,7 @@ export function LibrariesProvider({ children }) {
     // localStorage seed for the migration write. We don't want the effect to re-run
     // every time those values change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [family?.id]);
+  }, [memberKey]);
 
   const writeQuestField = useCallback((field, value) => {
     if (!family?.id) return;
@@ -164,8 +165,8 @@ export function LibrariesProvider({ children }) {
       doc(db, "families", family.id, "quest", "main"),
       { [field]: value },
       { merge: true }
-    ).catch(err => console.warn(`[Quest] ${field} write skipped:`, err.message));
-  }, [family?.id]);
+    ).catch(err => reportSaveError(`Quest.${field}`, err));
+  }, [family?.id, reportSaveError]);
 
   const setActiveQuest = useCallback((updater) => {
     const next = typeof updater === "function" ? updater(activeQuest) : updater;
@@ -179,20 +180,32 @@ export function LibrariesProvider({ children }) {
     writeQuestField("history", next);
   }, [questHistory, writeQuestField]);
 
-  const contributeToQuest = (kidId, points) => {
-    setActiveQuest(prev => {
-      if (!prev) return prev;
-      const next = {
-        ...prev,
-        contributions: [...prev.contributions, { kidId, points, ts: Date.now() }],
-      };
-      const total = next.contributions.reduce((sum, c) => sum + c.points, 0);
-      if (total >= prev.goal && !next.completedAt) {
-        next.completedAt = Date.now();
-      }
-      return next;
-    });
-  };
+  // Move points from a kid to the family quest in one step, so points can't
+  // vanish and two kids donating at once both count. Returns true if it worked.
+  const donateToQuest = useCallback(async (kidId, amount) => {
+    if (!family?.id || !(amount > 0)) return false;
+    const kidRef = doc(db, "families", family.id, "kids", kidId);
+    const questRef = doc(db, "families", family.id, "quest", "main");
+    try {
+      return await runTransaction(db, async (tx) => {
+        const kidSnap = await tx.get(kidRef);
+        const questSnap = await tx.get(questRef);
+        const quest = questSnap.data()?.active;
+        const balance = kidSnap.data()?.points || 0;
+        if (!quest || balance < amount) return false;
+        const contributions = [...(quest.contributions || []), { kidId, points: amount, ts: Date.now() }];
+        const total = contributions.reduce((sum, c) => sum + c.points, 0);
+        const active = { ...quest, contributions };
+        if (total >= quest.goal && !active.completedAt) active.completedAt = Date.now();
+        tx.update(kidRef, { points: balance - amount });
+        tx.set(questRef, { active }, { merge: true });
+        return true;
+      });
+    } catch (err) {
+      reportSaveError("Quest.donate", err);
+      return false;
+    }
+  }, [family?.id, reportSaveError]);
 
   const archiveActiveQuest = () => {
     setActiveQuest(prev => {
@@ -208,7 +221,7 @@ export function LibrariesProvider({ children }) {
     penaltyLibrary, setPenaltyLibrary,
     activeQuest, setActiveQuest,
     questHistory, setQuestHistory,
-    contributeToQuest,
+    donateToQuest,
     archiveActiveQuest,
   };
 

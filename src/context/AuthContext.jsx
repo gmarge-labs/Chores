@@ -1,11 +1,15 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { auth } from "../firebase/config";
-import { onAuthStateChanged, signInAnonymously, signOut } from "firebase/auth";
+import { onAuthStateChanged, onIdTokenChanged, signInAnonymously, signOut } from "firebase/auth";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(undefined);
+  // Who the current auth token belongs to: { uid, familyId, role, kidId }.
+  // Data subscriptions key off this, so they (re)start when access changes
+  // instead of staying dead after a permission-denied.
+  const [claims, setClaims] = useState(null);
   const [session, setSessionState] = useState(() => {
     // Persist session in localStorage
     try {
@@ -33,6 +37,13 @@ export function AuthProvider({ children }) {
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (u) {
         setUser(u);
+        // An anonymous user can't own a session. Drop leftovers so the person
+        // is asked to log in again rather than seeing an empty screen.
+        if (u.isAnonymous) {
+          localStorage.removeItem("ch_session");
+          setSessionState(null);
+          return;
+        }
         // If we're signed in as a parent but don't yet have parent claims on
         // the token (e.g., existing sessions from before claims were added),
         // mint them now. Idempotent: server-side just overwrites the claims.
@@ -51,14 +62,11 @@ export function AuthProvider({ children }) {
         }
         return;
       }
-      // No Firebase user — clear non-kid sessions (kid sessions live in
-      // localStorage, independent of Firebase auth) and sign in anonymously
-      // so all clients have a UID for Firestore rules.
-      setSessionState(prev => {
-        if (prev && prev.role === "kid") return prev;
-        localStorage.removeItem("ch_session");
-        return null;
-      });
+      // No Firebase user — clear the session (kids sign in with a custom token
+      // too, so theirs is just as dead) and sign in anonymously so all clients
+      // have a UID for Firestore rules.
+      localStorage.removeItem("ch_session");
+      setSessionState(null);
       try {
         await signInAnonymously(auth);
         // The next callback will fire with the anon user; setUser there.
@@ -68,6 +76,27 @@ export function AuthProvider({ children }) {
       }
     });
     return unsub;
+  }, []);
+
+  useEffect(() => {
+    let latest = 0;
+    const unsub = onIdTokenChanged(auth, async (u) => {
+      const turn = ++latest;
+      if (!u) { setClaims(null); return; }
+      let next = { uid: u.uid, familyId: null, role: null, kidId: null };
+      try {
+        const { claims: c } = await u.getIdTokenResult();
+        next = { uid: u.uid, familyId: c.familyId || null, role: c.role || null, kidId: c.kidId || null };
+      } catch (e) {
+        console.warn("[Auth] couldn't read token claims:", e.message);
+      }
+      if (turn !== latest) return;
+      setClaims(prev =>
+        prev && prev.uid === next.uid && prev.familyId === next.familyId
+          && prev.role === next.role && prev.kidId === next.kidId ? prev : next
+      );
+    });
+    return () => { latest = -1; unsub(); };
   }, []);
 
   // Backfill ch_device_familyId from any persisted session that has familyId
@@ -88,7 +117,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, setSession, logout, loading: user === undefined }}>
+    <AuthContext.Provider value={{ user, claims, session, setSession, logout, loading: user === undefined }}>
       {children}
     </AuthContext.Provider>
   );

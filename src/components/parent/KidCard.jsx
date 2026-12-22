@@ -31,13 +31,15 @@ const BUBBLES = [
 
 export default function KidCard({ kid, familyId }) {
   const { setSession } = useAuth();
-  const { family, updateKid } = useFamily();
+  const { family, tasks, updateKid } = useFamily();
   const navigate = useNavigate();
   const [showPicker, setShowPicker] = useState(false);
 
   const accent = ACCENT_COLORS.find(c => c.deep === kid.accentColour) || ACCENT_COLORS[0];
   const rank = getRank(kid.points || 0, family?.heroThresholds);
-  const money = Math.floor((kid.points / (kid.pointsPerDollarReward || 20)) * (kid.dollarRewardValue || 1));
+  const money = Math.floor(((kid.points || 0) / (kid.pointsPerDollarReward || 20)) * (kid.dollarRewardValue || 1));
+
+  const awaitingCount = tasks.filter(t => t.kidId === kid.id && t.status === "awaiting").length;
 
   const handleColorPick = async (e, color) => {
     e.stopPropagation();
@@ -89,7 +91,7 @@ export default function KidCard({ kid, familyId }) {
           </h2>
           <p className="kid-card-rank-title">{rank.name}</p>
         </div>
-        {kid.awaiting?.length > 0 && <span className="pending-badge">{kid.awaiting.length}</span>}
+        {awaitingCount > 0 && <span className="pending-badge" title={`${awaitingCount} waiting for approval`}>{awaitingCount}</span>}
       </div>
 
       {showPicker && (
@@ -111,7 +113,7 @@ export default function KidCard({ kid, familyId }) {
       <div className="pill-row">
         <span className="pill score-pill">
           <span className="score-sparkles" aria-hidden="true" />
-          <span className="score-val">{kid.points} points</span>
+          <span className="score-val">{kid.points || 0} points</span>
         </span>
         <span className="pill dollar-pill">${money}</span>
       </div>

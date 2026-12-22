@@ -31,8 +31,8 @@ function getRank(points, thresholds) {
 
 export default function KidDashboard() {
   const { session, logout } = useAuth();
-  const { kids, tasks, family, updateKid, updateTaskStatus, setKidPin } = useFamily();
-  const { activeQuest, contributeToQuest, rewardLibrary } = useLibraries();
+  const { kids, tasks, family, updateKid, changeKid, updateTaskStatus, setKidPin } = useFamily();
+  const { activeQuest, donateToQuest, rewardLibrary } = useLibraries();
   const navigate = useNavigate();
 
   // "summary" is the landing view kids see right after PIN — a hero card with
@@ -62,20 +62,25 @@ export default function KidDashboard() {
   const allNotifications = kid?.notifications || [];
   const activeNotif = allNotifications.find(n => !n.seen);
 
+  const markNotificationSeen = (notifId) => {
+    if (!kid?.id) return;
+    changeKid(kid.id, k => ({
+      notifications: (k.notifications || []).map(n => n.id === notifId ? { ...n, seen: true } : n),
+    }));
+  };
+
   // Auto-mark the active notification as seen after 7s. Stays mounted as a hook
   // unconditionally; bails out internally when there's nothing to dismiss.
   // Kid can also tap the toast to dismiss earlier.
   useEffect(() => {
+    // Only count down while the message is really on screen: the summary view
+    // doesn't show it, and a level-up covers it.
+    if (view === "summary" || rankUp) return;
     if (!activeNotif || !family?.id || !kid?.id) return;
-    const timer = setTimeout(() => {
-      const updated = (kid.notifications || []).map(n =>
-        n.id === activeNotif.id ? { ...n, seen: true } : n
-      );
-      updateKid(family.id, kid.id, { notifications: updated });
-    }, 7000);
+    const timer = setTimeout(() => markNotificationSeen(activeNotif.id), 7000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeNotif?.id, family?.id, kid?.id]);
+  }, [activeNotif?.id, family?.id, kid?.id, view, rankUp]);
 
   // Rank-up detection — uses a persistent `lastSeenRankKey` on the kid doc.
   // Celebration fires whenever current rank > last seen, so it works even when
@@ -92,8 +97,7 @@ export default function KidDashboard() {
     if (currentIdx > lastIdx) {
       setRankUp(current);
       updateKid(family.id, kid.id, { lastSeenRankKey: current.key });
-      const timer = setTimeout(() => setRankUp(null), 6500);
-      return () => clearTimeout(timer);
+      return;
     }
     if (currentIdx < lastIdx) {
       // Quiet catch-up so a future re-cross fires.
@@ -101,6 +105,13 @@ export default function KidDashboard() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kid?.points, kid?.lastSeenRankKey, family?.heroThresholds, kid?.id, family?.id]);
+
+  // Close the level-up message by itself, counted from when it's visible.
+  useEffect(() => {
+    if (!rankUp || view === "summary") return;
+    const timer = setTimeout(() => setRankUp(null), 6500);
+    return () => clearTimeout(timer);
+  }, [rankUp, view]);
 
   // Count-up animation for the big number on the summary view. Runs whenever
   // the view becomes "summary" or the underlying point total changes.
@@ -191,12 +202,8 @@ export default function KidDashboard() {
 
   // Claimed rewards persist on the kid doc as kid.claims = [{rewardId, name, emoji, cost, claimedAt}].
   const kidClaims = kid.claims || [];
-  const claimedRewardIds = kidClaims.map(c => c.rewardId);
-
-  const debitPoints = (amount) => {
-    if (!family?.id || !kid?.id) return;
-    updateKid(family.id, kid.id, { points: Math.max(0, currentPoints - amount) });
-  };
+  // Only a claim still waiting on a parent blocks claiming that reward again.
+  const claimedRewardIds = kidClaims.filter(c => c.status !== "fulfilled").map(c => c.rewardId);
 
   const changeColor = (deep) => {
     if (!family?.id || !kid?.id) return;
@@ -229,14 +236,8 @@ export default function KidDashboard() {
     }
   };
 
-  const markNotificationSeen = (notifId) => {
-    if (!family?.id || !kid?.id) return;
-    const updated = allNotifications.map(n => n.id === notifId ? { ...n, seen: true } : n);
-    updateKid(family.id, kid.id, { notifications: updated });
-  };
-
-  const claimReward = (reward) => {
-    if (!family?.id || !kid?.id) return;
+  const claimReward = async (reward) => {
+    if (!family?.id || !kid?.id) return false;
     const cost = reward.points || 0;
     const newClaim = {
       rewardId: reward.id,
@@ -246,11 +247,12 @@ export default function KidDashboard() {
       claimedAt: Date.now(),
       status: "pending",
     };
-    trackEvent("reward_claimed", { cost });
-    updateKid(family.id, kid.id, {
-      points: Math.max(0, currentPoints - cost),
-      claims: [...kidClaims, newClaim],
+    const ok = await changeKid(kid.id, k => (k.points || 0) < cost ? null : {
+      points: (k.points || 0) - cost,
+      claims: [...(k.claims || []), newClaim],
     });
+    if (ok) trackEvent("reward_claimed", { cost });
+    return ok;
   };
 
   // Goal celebration: shown once goal is reached, dismissed per-quest by tap.
@@ -886,10 +888,10 @@ export default function KidDashboard() {
               <button className="kid-claim-cancel" onClick={() => setConfirmReward(null)}>Not yet</button>
               <button
                 className="kid-claim-confirm"
-                onClick={() => {
-                  claimReward(confirmReward);
-                  setJustClaimed(confirmReward);
+                onClick={async () => {
+                  const reward = confirmReward;
                   setConfirmReward(null);
+                  if (await claimReward(reward)) setJustClaimed(reward);
                   // Auto-dismiss removed — kid taps to close the fullscreen celebration
                 }}
               >Yes, claim it!</button>
@@ -961,11 +963,11 @@ export default function KidDashboard() {
               <button
                 className="kid-donate-confirm"
                 disabled={donateAmount <= 0}
-                onClick={() => {
-                  debitPoints(donateAmount);
-                  contributeToQuest(kid.id, donateAmount);
-                  setJustDonated({ amount: donateAmount, emoji: activeQuest.emoji, title: activeQuest.title });
+                onClick={async () => {
+                  const { emoji, title } = activeQuest;
                   setDonateOpen(false);
+                  if (!await donateToQuest(kid.id, donateAmount)) return;
+                  setJustDonated({ amount: donateAmount, emoji, title });
                   setTimeout(() => setJustDonated(null), 2200);
                 }}
               >Donate {donateAmount} pts ✦</button>

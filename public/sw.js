@@ -2,7 +2,7 @@
 // - Network-first for HTML/JS/CSS so users always get the latest deployed code.
 // - Cache-first for everything else (images, fonts, icons) so repeat loads are fast.
 // Bump the CACHE_NAME on every release to invalidate stale caches.
-const CACHE_NAME = "choreheroes-v2-2";
+const CACHE_NAME = "choreheroes-v2-3";
 
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon.svg"];
 
@@ -23,11 +23,19 @@ self.addEventListener("activate", (e) => {
 });
 
 self.addEventListener("fetch", (e) => {
+  if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
 
   // Only intercept same-origin requests; let cross-origin (Firebase APIs,
   // Stripe, fonts.googleapis.com) hit the network normally.
   if (url.origin !== self.location.origin) return;
+
+  // Page loads (/family, /kid, …): always ask the network first. Caching these
+  // would pin people to an old release. Offline, fall back to the app shell.
+  if (e.request.mode === "navigate") {
+    e.respondWith(fetch(e.request).catch(() => caches.match("/")));
+    return;
+  }
 
   // Network-first for HTML/JS/CSS — never serve stale code.
   if (
@@ -40,8 +48,10 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       fetch(e.request)
         .then((r) => {
-          const clone = r.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
+          if (r.ok) {
+            const clone = r.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
+          }
           return r;
         })
         .catch((err) => {
@@ -60,13 +70,10 @@ self.addEventListener("fetch", (e) => {
         fetch(e.request)
           .then((r) => {
             if (r.ok) {
-              caches.open(CACHE_NAME).then((c) => c.put(e.request, r.clone()));
+              const clone = r.clone(); // copy before the page reads the original
+              caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
             }
             return r;
-          })
-          .catch((err) => {
-            console.warn("[sw] asset fetch failed, falling back to index.html:", url.pathname, err.message);
-            return caches.match("/index.html");
           })
     )
   );

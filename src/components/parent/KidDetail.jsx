@@ -24,13 +24,6 @@ function getRank(points, thresholds) {
   return current;
 }
 
-// Used only when no real family is loaded (dev/testing fallback). Tasks come from Firestore.
-const MOCK_KIDS = [
-  { id: "k1", name: "Simra",  accentColour: "#f07a45", points: 149 },
-  { id: "k2", name: "Rayyan", accentColour: "#3f84db", points: 100 },
-  { id: "k3", name: "Jinan",  accentColour: "#2f9f8f", points: 105 },
-];
-
 export default function KidDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -40,7 +33,7 @@ export default function KidDetail() {
   const [displayPoints, setDisplayPoints] = useState(0);
   const [celebrating, setCelebrating] = useState(false);
   const [celebratePoints, setCelebratePoints] = useState(0);
-  const { kids: realKids, tasks, family, updateKid, addTask, updateTaskStatus, deleteTask } = useFamily();
+  const { kids: realKids, kidsLoaded, tasks, family, changeKid, addTask, settleTask, deleteTask, reportSaveError } = useFamily();
 
   const handleDelete = (task) => {
     if (window.confirm(`Delete "${task.title}"? This can't be undone.`)) {
@@ -48,9 +41,7 @@ export default function KidDetail() {
     }
   };
   // Real kids + tasks come from FamilyContext (Firestore via onSnapshot).
-  // Falls back to MOCK_KIDS with empty task lanes when no family is loaded (dev/testing).
-  const sourceKids = (realKids && realKids.length > 0) ? realKids : MOCK_KIDS;
-  const kids = sourceKids.map(k => {
+  const kids = realKids.map(k => {
     const kidTasks = tasks.filter(t => t.kidId === k.id);
     return {
       ...k,
@@ -60,15 +51,15 @@ export default function KidDetail() {
     };
   });
 
-  const kid = kids.find(k => k.id === id) || kids[0];
-  const accent = ACCENT_COLORS.find(c => c.deep === kid.accentColour) || ACCENT_COLORS[0];
-  const rank = getRank(kid.points || 0, family?.heroThresholds);
+  const kid = kids.find(k => k.id === id);
+  const accent = ACCENT_COLORS.find(c => c.deep === kid?.accentColour) || ACCENT_COLORS[0];
+  const rank = getRank(kid?.points || 0, family?.heroThresholds);
 
   const handleAddTask = (task, kidIds) => {
-    addTask(task, kidIds);
+    addTask(task, kidIds).catch(err => reportSaveError("KidDetail.addTask", err));
   };
   useEffect(() => {
-    const end = kid.points || 0;
+    const end = kid?.points || 0;
     const startFrom = Math.max(0, end - 20);
     let current = startFrom;
     setDisplayPoints(startFrom);
@@ -78,34 +69,30 @@ export default function KidDetail() {
       if (current >= end) clearInterval(timer);
     }, 40);
     return () => clearInterval(timer);
-  }, [kid.points]);
+  }, [kid?.points]);
 
-  const moveTask = (taskId, from, to) => {
-    const task = (kid[from] || []).find(t => t.id === taskId);
-    if (!task) return;
-    const pointsDelta =
-      (to === "completed" && from === "awaiting") ? (task.points || 0) :
-      (to === "due" && from === "completed") ? -(task.points || 0) :
-      0;
-    if (to === "completed" && from === "awaiting") {
-      setCelebratePoints(task.points || 0);
-      setCelebrating(true);
-      setTimeout(() => setCelebrating(false), 2000);
-    }
-    updateTaskStatus(taskId, to);
-    if (to === "completed") trackEvent("task_approved", { points: task?.points || 0 });
-    if (pointsDelta !== 0 && family?.id && kid?.id) {
-      const updates = { points: (kid.points || 0) + pointsDelta };
-      // Bump lifetime totals on real approval (awaiting → completed). Undo
-      // (completed → due) intentionally does NOT decrement — the lifetime
-      // counter is cumulative-positive history, not current-balance arithmetic.
-      if (to === "completed" && from === "awaiting") {
-        updates.lifetimePointsEarned = (kid.lifetimePointsEarned || 0) + (task.points || 0);
-        updates.lifetimeTasksCompleted = (kid.lifetimeTasksCompleted || 0) + 1;
-      }
-      updateKid(family.id, kid.id, updates);
-    }
+  const moveTask = async (taskId, from, to) => {
+    const { awarded, ok } = await settleTask(taskId, to);
+    if (!ok || to !== "completed") return;
+    setCelebratePoints(awarded);
+    setCelebrating(true);
+    setTimeout(() => setCelebrating(false), 2000);
+    trackEvent("task_approved", { points: awarded });
   };
+
+  if (!kid) {
+    return (
+      <div className="page-center">
+        <Background />
+        <div style={{ position: "relative", color: "white", fontSize: "1.2rem", fontWeight: 700, textAlign: "center" }}>
+          <p>{kidsLoaded ? "We couldn't find that kid." : "Loading…"}</p>
+          {kidsLoaded && (
+            <button className="ch-btn ch-btn--ghost ch-btn--md" onClick={() => navigate("/family")}>← Back to family</button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="kid-detail-page" style={{ '--accent': accent.deep, '--accent-light': accent.light }}>
@@ -253,14 +240,14 @@ export default function KidDetail() {
 
           const setClaimStatus = (claimedAt, status) => {
             if (!family?.id || !kid?.id) return;
-            const next = claims.map(c => c.claimedAt === claimedAt ? { ...c, status } : c);
-            updateKid(family.id, kid.id, { claims: next });
+            changeKid(kid.id, k => ({
+              claims: (k.claims || []).map(c => c.claimedAt === claimedAt ? { ...c, status } : c),
+            }));
           };
           const removeClaim = (claimedAt) => {
             if (!family?.id || !kid?.id) return;
             if (!window.confirm("Remove this claim from the record?")) return;
-            const next = claims.filter(c => c.claimedAt !== claimedAt);
-            updateKid(family.id, kid.id, { claims: next });
+            changeKid(kid.id, k => ({ claims: (k.claims || []).filter(c => c.claimedAt !== claimedAt) }));
           };
 
           const Row = ({ c, action }) => (
@@ -438,6 +425,11 @@ export default function KidDetail() {
             <p>Coming soon.</p>
           </div>
         )}
+      </section>
+      <button className="kid-back-btn" onClick={() => navigate("/family")}>
+        ← Back to family
+      </button>
+      {/* Outside the card, which would otherwise trap these inside it. */}
       {showSettings && (
         <SettingsModal onClose={() => setShowSettings(false)} />
       )}
@@ -450,10 +442,6 @@ export default function KidDetail() {
           onClose={() => setShowAddTask(false)}
         />
       )}
-      </section>
-      <button className="kid-back-btn" onClick={() => navigate("/family")}>
-        ← Back to family
-      </button>
     </div>
   );
 }

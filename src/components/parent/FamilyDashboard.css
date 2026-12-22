@@ -713,3 +713,8 @@
 }
 .manage-dialog-go:disabled,
 .manage-dialog-cancel:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Phone: leave room for Log out beside the family name. */
+@media (max-width: 480px) {
+  .dashboard-header { padding-top: 46px; }
+}

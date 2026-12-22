@@ -4,6 +4,7 @@ import { LibrariesProvider } from "./context/LibrariesContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { FamilyProvider, useFamily } from "./context/FamilyContext";
 import { isTrialExpired } from "./util/plan";
+import SaveErrorToast from "./components/shared/SaveErrorToast";
 
 // Route-level code-splitting: each screen ships in its own chunk so the first
 // load only downloads what's needed for the landing page. Vite/Rollup handles
@@ -84,6 +85,7 @@ export default function App() {
         <FamilyProvider>
           <LibrariesProvider>
             <AppRoutes />
+            <SaveErrorToast />
           </LibrariesProvider>
         </FamilyProvider>
       </AuthProvider>

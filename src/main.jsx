@@ -14,15 +14,11 @@ installGlobalErrorHandlers();
 // sessionStorage guard prevents an infinite reload loop if the failure is
 // real (network down, function offline, etc).
 window.addEventListener("vite:preloadError", (event) => {
+  const last = Number(sessionStorage.getItem("ch_chunk_reload_at") || 0);
+  if (Date.now() - last < 60_000) return; // just tried — let the error screen show
   event.preventDefault();
-  if (sessionStorage.getItem("ch_chunk_reload_done")) return;
-  sessionStorage.setItem("ch_chunk_reload_done", "1");
+  sessionStorage.setItem("ch_chunk_reload_at", String(Date.now()));
   window.location.reload();
-});
-window.addEventListener("load", () => {
-  // Clear the guard once a fresh load succeeds, so future deploys can
-  // trigger the auto-reload again.
-  sessionStorage.removeItem("ch_chunk_reload_done");
 });
 
 createRoot(document.getElementById('root')).render(

@@ -331,3 +331,12 @@
     grid-template-columns: 1fr !important;
   }
 }
+
+/* Keep the PIN card and name tiles inside narrow screens. */
+.kid-pin-card,
+.kid-avatar-tile { max-width: calc(100vw - 32px); box-sizing: border-box; }
+@media (max-width: 480px) {
+  .kid-pin-card { padding: 20px 16px; }
+  .kid-pin-avatar { width: 84px; height: 84px; }
+  .pin-btn { padding: 8px; }
+}

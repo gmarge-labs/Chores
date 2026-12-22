@@ -14,12 +14,6 @@ const HERO_LEVELS = [
   { key: "ultimate", emoji: "👑", name: "Ultimate Hero", color: "rgba(230,168,0,0.25)",   border: "rgba(230,168,0,0.5)"   },
 ];
 
-const MOCK_KIDS = [
-  { id: "k1", name: "Simra",  accentColour: "#f07a45" },
-  { id: "k2", name: "Rayyan", accentColour: "#3f84db" },
-  { id: "k3", name: "Jinan",  accentColour: "#2f9f8f" },
-];
-
 const TABS = [
   { id: "profile",  emoji: "✏️",  label: "Edit Profile"  },
   { id: "bonus",    emoji: "🎁",  label: "Bonus Points"  },
@@ -86,18 +80,14 @@ function detectBrowserTimezone() {
 
 export default function SettingsModal({ onClose }) {
   const [activeTab, setActiveTab] = useState("landing");
-  const { kids: realKids, family, updateKid, addKid, removeKid, updateFamily, setKidPin } = useFamily();
-  const sourceKids = (realKids && realKids.length > 0) ? realKids : MOCK_KIDS;
-  const [kids, setKids] = useState(sourceKids);
-  // Sync kids state when FamilyContext updates (color changes, new kids, etc.)
-  useEffect(() => {
-    if (realKids && realKids.length > 0) setKids(realKids);
-  }, [realKids]);
-  const [saved, setSaved] = useState(false);
+  const { kids, family, updateKid, changeKid, addKid, removeKid, updateFamily, setKidPin } = useFamily();
 
   // Edit Profile
-  const [selectedKidId, setSelectedKidId] = useState(sourceKids[0]?.id);
-  const [kidColour, setKidColour] = useState(sourceKids[0]?.accentColour);
+  const [pickedKidId, setSelectedKidId] = useState(null);
+  // Fall back to the first kid if nothing is picked or the picked one was deleted.
+  const selectedKid = kids.find(k => k.id === pickedKidId) || kids[0];
+  const selectedKidId = selectedKid?.id;
+  const kidColour = selectedKid?.accentColour;
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [pinError, setPinError] = useState("");
@@ -109,6 +99,8 @@ export default function SettingsModal({ onClose }) {
   const [newKidName, setNewKidName] = useState("");
   const [newKidColour, setNewKidColour] = useState(ACCENT_COLORS[0].deep);
   const [newKidPin, setNewKidPin] = useState("");
+  const [newKidError, setNewKidError] = useState("");
+  const [addingKid, setAddingKid] = useState(false);
 
   // Bonus Points
   const [bonusKids, setBonusKids] = useState([]);
@@ -146,30 +138,10 @@ export default function SettingsModal({ onClose }) {
   const [newRewardPoints, setNewRewardPoints] = useState("");
   const [selectedRewardId, setSelectedRewardId] = useState(null);
   const [editingReward, setEditingReward] = useState(null);
-  const [pointsPerDollar, setPointsPerDollar] = useState(20);
-  const [dollarValue, setDollarValue] = useState(1);
+  const [pointsPerDollar, setPointsPerDollar] = useState("20");
+  const [dollarValue, setDollarValue] = useState("1");
 
-  const [ratePtsEditing, setRatePtsEditing] = useState(false);
-  const [rateDollarEditing, setRateDollarEditing] = useState(false);
-  const [animPts, setAnimPts] = useState(pointsPerDollar);
-  const [animDollar, setAnimDollar] = useState(dollarValue);
   const [rateEditorOpen, setRateEditorOpen] = useState(false);
-
-  useEffect(() => {
-    const target = pointsPerDollar || 0;
-    if (animPts === target) return;
-    const step = target > animPts ? 1 : -1;
-    const t = setTimeout(() => setAnimPts(animPts + step), 25);
-    return () => clearTimeout(t);
-  }, [pointsPerDollar, animPts]);
-
-  useEffect(() => {
-    const target = dollarValue || 0;
-    if (animDollar === target) return;
-    const step = target > animDollar ? 1 : -1;
-    const t = setTimeout(() => setAnimDollar(animDollar + step), 50);
-    return () => clearTimeout(t);
-  }, [dollarValue, animDollar]);
 
   // Hero Journey — thresholds persist on family.heroThresholds.
   // Local state mirrors the family doc; saves to Firestore on input blur.
@@ -209,7 +181,7 @@ export default function SettingsModal({ onClose }) {
     if (!family?.id) return;
     setHaSaveState("saving");
     try {
-      await updateFamily(family.id, {
+      const ok = await updateFamily(family.id, {
         haWebhookUrl: haWebhookUrl.trim() || null,
         haTemplates,
         timezone: haTimezone || null,
@@ -219,6 +191,7 @@ export default function SettingsModal({ onClose }) {
           end:   haQuietHours.end   || DEFAULT_QUIET_HOURS.end,
         },
       });
+      if (!ok) throw new Error("write refused");
       setHaSaveState("saved");
       setTimeout(() => setHaSaveState("idle"), 1800);
     } catch (e) {
@@ -240,7 +213,8 @@ export default function SettingsModal({ onClose }) {
   const toggleEmailNotifications = async () => {
     if (!family?.id) return;
     try {
-      await updateFamily(family.id, { emailNotifications: !emailNotificationsOn });
+      const ok = await updateFamily(family.id, { emailNotifications: !emailNotificationsOn });
+      if (!ok) return;
       setSavedNotif(true);
       setTimeout(() => setSavedNotif(false), 1500);
     } catch (e) {
@@ -274,8 +248,24 @@ export default function SettingsModal({ onClose }) {
     }
   };
 
-  const selectedKid = kids.find(k => k.id === selectedKidId);
-  const accent = ACCENT_COLORS.find(c => c.deep === selectedKid?.accentColour) || ACCENT_COLORS[0];
+  // One rate for the whole family, stored on each kid (that's what the kid and
+  // parent screens read).
+  const familyRate = {
+    pointsPerDollarReward: kids[0]?.pointsPerDollarReward || 20,
+    dollarRewardValue: kids[0]?.dollarRewardValue || 1,
+  };
+  const openRateEditor = () => {
+    setPointsPerDollar(String(familyRate.pointsPerDollarReward));
+    setDollarValue(String(familyRate.dollarRewardValue));
+    setRateEditorOpen(true);
+  };
+  const rateValid = Number(pointsPerDollar) > 0 && Number(dollarValue) > 0;
+  const saveRate = async () => {
+    if (!rateValid || !family?.id) return;
+    const rate = { pointsPerDollarReward: Number(pointsPerDollar), dollarRewardValue: Number(dollarValue) };
+    const saved = await Promise.all(kids.map(k => updateKid(family.id, k.id, rate)));
+    if (saved.every(Boolean)) setRateEditorOpen(false);
+  };
 
   return (
     <div className="settings-overlay" onClick={onClose}>
@@ -338,7 +328,7 @@ export default function SettingsModal({ onClose }) {
                       <button key={k.id}
                         className={`settings-kid-chip-btn${isSelected ? " active" : ""}`}
                         style={{ "--tab-accent": liveAc.deep, "--tab-light": liveAc.light }}
-                        onClick={() => { setSelectedKidId(k.id); setKidColour(k.accentColour); setPinError(""); setShowPinForm(false); }}>
+                        onClick={() => { setSelectedKidId(k.id); setPinError(""); setShowPinForm(false); }}>
                         <span className="settings-kid-chip-avatar"
                           style={{ background: `linear-gradient(145deg, ${liveAc.light}, ${liveAc.deep})`, transition: "background 0.3s" }}>
                           {k.name[0]}
@@ -355,7 +345,6 @@ export default function SettingsModal({ onClose }) {
                       style={{ background: `linear-gradient(145deg, ${c.light}, ${c.deep})` }}
                       title={c.name}
                       onClick={() => {
-                        setKidColour(c.deep);
                         if (family?.id && selectedKidId) {
                           updateKid(family.id, selectedKidId, { accentColour: c.deep });
                         }
@@ -409,8 +398,6 @@ export default function SettingsModal({ onClose }) {
                         try {
                           await setKidPin(selectedKidId, pin);
                           setPin(""); setConfirmPin(""); setPinError(""); setShowPinForm(false);
-                          setSaved(true);
-                          setTimeout(() => setSaved(false), 1500);
                         } catch {
                           setPinError("Couldn't save PIN. Try again.");
                         }
@@ -457,6 +444,7 @@ export default function SettingsModal({ onClose }) {
                           value={newKidPin} onChange={e => setNewKidPin(e.target.value.replace(/[^0-9]/g, ""))} />
                       </div>
                     </div>
+                    {newKidError && <p className="settings-error">{newKidError}</p>}
                     <div style={{ display:"flex", gap:"10px", justifyContent:"flex-end", marginTop:"8px" }}>
                       <button className="settings-lib-toggle-btn"
                         onClick={() => { setShowAddKid(false); setNewKidName(""); setNewKidPin(""); }}>
@@ -464,12 +452,19 @@ export default function SettingsModal({ onClose }) {
                       </button>
                       <button className="settings-modal-save"
                         onClick={async () => {
-                          if (newKidName.trim().length < 1 || newKidPin.length !== 4) return;
-                          await addKid({
+                          if (addingKid) return;
+                          if (!newKidName.trim()) { setNewKidError("Please enter a name."); return; }
+                          if (newKidPin.length !== 4) { setNewKidError("PIN must be 4 digits."); return; }
+                          setNewKidError("");
+                          setAddingKid(true);
+                          const added = await addKid({
                             name: newKidName.trim(),
                             accentColour: newKidColour,
                             pin: newKidPin,
+                            ...familyRate,
                           });
+                          setAddingKid(false);
+                          if (!added) { setNewKidError("Couldn't add this kid. Please try again."); return; }
                           setShowAddKid(false); setNewKidName(""); setNewKidPin("");
                         }}>
                         Add Kid ✦
@@ -497,9 +492,8 @@ export default function SettingsModal({ onClose }) {
                       <button className="settings-modal-save"
                         style={{ background:"linear-gradient(145deg,#e07070,#c04040)" }}
                         onClick={async () => {
-                          const remaining = kids.filter(k => k.id !== selectedKidId);
                           await removeKid(selectedKidId);
-                          setSelectedKidId(remaining[0]?.id || null);
+                          setSelectedKidId(null);
                           setShowDeleteConfirm(false);
                         }}>
                         Delete
@@ -579,21 +573,19 @@ export default function SettingsModal({ onClose }) {
                         // Empty selection just saves the template (used as a quick-add later).
                         if (family?.id && bonusKids.length > 0) {
                           bonusKids.forEach(kidId => {
-                            const k = realKids.find(kk => kk.id === kidId);
-                            if (!k) return;
                             const notif = {
                               id: `n${Date.now()}-${kidId}`,
                               kind: "bonus",
                               reason,
                               points,
                               ts: Date.now(),
-                              seen: false,
+                              seen: !notifyKids, // "Silent" skips the kid's pop-up
                             };
-                            updateKid(family.id, kidId, {
+                            changeKid(kidId, k => ({
                               points: (k.points || 0) + points,
                               notifications: [...(k.notifications || []), notif].slice(-20),
                               lifetimePointsEarned: (k.lifetimePointsEarned || 0) + points,
-                            });
+                            }));
                           });
                         }
 
@@ -686,8 +678,6 @@ export default function SettingsModal({ onClose }) {
                         // Subtract points + append a penalty notification for each selected kid.
                         if (family?.id && penaltyKids.length > 0) {
                           penaltyKids.forEach(kidId => {
-                            const k = realKids.find(kk => kk.id === kidId);
-                            if (!k) return;
                             const notif = {
                               id: `n${Date.now()}-${kidId}`,
                               kind: "penalty",
@@ -696,11 +686,11 @@ export default function SettingsModal({ onClose }) {
                               ts: Date.now(),
                               seen: false,
                             };
-                            updateKid(family.id, kidId, {
+                            changeKid(kidId, k => ({
                               points: Math.max(0, (k.points || 0) - points),
                               notifications: [...(k.notifications || []), notif].slice(-20),
                               lifetimePointsLost: (k.lifetimePointsLost || 0) + points,
-                            });
+                            }));
                           });
                         }
 
@@ -748,7 +738,7 @@ export default function SettingsModal({ onClose }) {
                   <button
                     type="button"
                     className="settings-rate-corner-btn"
-                    onClick={() => setRateEditorOpen(true)}
+                    onClick={openRateEditor}
                     title="Set conversion rate"
                   >💵 Conversion Rate</button>
                 </div>
@@ -953,7 +943,7 @@ export default function SettingsModal({ onClose }) {
                     <button
                       className="settings-modal-save settings-quest-add-btn"
                       onClick={() => setQuestEditOpen(true)}
-                    >+ Add New Quest</button>
+                    >✏️ Edit this quest</button>
                   )}
                   {questEditOpen && (
                   <div className="settings-section">
@@ -1357,7 +1347,7 @@ export default function SettingsModal({ onClose }) {
           style={{ "--tab-accent": ACCENT_COLORS.find(c=>c.deep===kidColour)?.deep||"#f07a45", "--tab-light": ACCENT_COLORS.find(c=>c.deep===kidColour)?.light||"#ff9d57" }}>
           <button className="settings-modal-cancel" onClick={() => setActiveTab("landing")}>Cancel</button>
           <button className="settings-modal-save"
-            onClick={() => { setSaved(true); setTimeout(() => setSaved(false), 2000); onClose(); }}>
+            onClick={onClose}>
             Save changes
           </button>
         </div>
@@ -1373,7 +1363,7 @@ export default function SettingsModal({ onClose }) {
                 type="number"
                 min="1"
                 value={pointsPerDollar}
-                onChange={e => setPointsPerDollar(Number(e.target.value) || "")}
+                onChange={e => setPointsPerDollar(e.target.value)}
                 autoFocus
               />
               <span className="settings-rate-editor-label">points</span>
@@ -1382,12 +1372,13 @@ export default function SettingsModal({ onClose }) {
               <input
                 className="settings-rate-editor-input"
                 type="number"
-                min="1"
+                min="0.01"
+                step="any"
                 value={dollarValue}
-                onChange={e => setDollarValue(Number(e.target.value) || "")}
+                onChange={e => setDollarValue(e.target.value)}
               />
             </div>
-            <button className="settings-rate-editor-done" onClick={() => setRateEditorOpen(false)}>Done ✦</button>
+            <button className="settings-rate-editor-done" disabled={!rateValid} onClick={saveRate}>Save ✦</button>
           </div>
         </div>,
         document.body

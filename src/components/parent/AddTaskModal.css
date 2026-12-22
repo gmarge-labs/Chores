@@ -836,3 +836,12 @@
     font-size: 16px !important;  /* prevents iOS zoom on focus */
   }
 }
+
+/* Phone: buttons sit after the form instead of covering the points row. */
+@media (max-width: 600px) {
+  .add-task-modal { overflow-y: auto; }
+  .add-task-modal .modal-actions,
+  .add-task-modal .modal-actions button { position: static; }
+  .add-task-modal .modal-points-row,
+  .add-task-modal .modal-points-row .modal-pill-group { flex-wrap: wrap; }
+}

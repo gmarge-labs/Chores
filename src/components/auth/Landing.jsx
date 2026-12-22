@@ -73,7 +73,7 @@ export default function Landing() {
 
   // If already logged in, go straight to dashboard
   useEffect(() => {
-    if (user && session?.role === "parent") navigate("/family");
+    if (user && session?.role === "parent") navigate("/family" + window.location.search); // keeps ?subscribed / ?cancelled from Stripe
     if (user && session?.role === "kid") navigate("/kid");
   }, [user, session, navigate]);
 

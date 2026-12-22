@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { signInWithEmailAndPassword } from "firebase/auth";
-import { collection, query, where, getDocs, doc, getDoc } from "firebase/firestore";
+import { collection, query, where, getDocs } from "firebase/firestore";
 import { auth, db } from "../../firebase/config";
 import { useAuth } from "../../context/AuthContext";
 import { useFamily } from "../../context/FamilyContext";
@@ -25,7 +25,7 @@ export default function Login() {
 
   const validate = () => {
     if (!email.trim()) return "Please enter your email.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Please enter a valid email.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Please enter a valid email.";
     if (!pin.trim()) return "Please enter your PIN.";
     return "";
   };
@@ -44,7 +44,7 @@ export default function Login() {
       // Synthetic password format matches the old vanilla-JS app's
       // `buildCloudAuthPassword` so existing accounts on chores-c605d work.
       const password = `chores::${emailLower}::${pinTrimmed}::v1`;
-      const cred = await signInWithEmailAndPassword(auth, emailLower, password);
+      await signInWithEmailAndPassword(auth, emailLower, password);
 
       // Find family by email
       const q = query(

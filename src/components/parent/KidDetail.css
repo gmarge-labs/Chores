@@ -956,3 +956,21 @@
     overflow: hidden !important;
   }
 }
+
+/* Phone: two menu buttons per row so labels aren't cut off. */
+@media (max-width: 480px) {
+  .kid-detail-nav { width: 100%; flex-wrap: wrap; }
+  .kid-nav-btn { flex: 1 1 40% !important; }
+}
+
+/* Phone and tablet: lanes stack, so the card must grow with them. At a fixed
+   height, "Awaiting approval" and its Approve button were cut off. */
+@media (max-width: 768px) {
+  .kid-detail-page .kid-detail-card { height: auto !important; min-height: 0; overflow: visible !important; }
+  .kid-detail-page .task-columns { height: auto; }
+  .kid-detail-page .task-columns .task-lane { height: auto !important; min-height: 180px; max-height: none; }
+  .kid-detail-page .task-stack { max-height: none; }
+}
+@media (max-width: 768px) {
+  .kid-detail-page { padding-bottom: 84px !important; } /* room for the floating Back button */
+}

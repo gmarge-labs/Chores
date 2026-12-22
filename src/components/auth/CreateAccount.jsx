@@ -30,15 +30,6 @@ function generateId(prefix) {
   return `${prefix}-${Math.random().toString(36).slice(2,10)}-${Math.random().toString(36).slice(2,10)}`;
 }
 
-function hashPin(pin) {
-  // Simple consistent hash matching existing app
-  let h = 0;
-  for (let i = 0; i < pin.length; i++) {
-    h = (Math.imul(31, h) + pin.charCodeAt(i)) | 0;
-  }
-  return Math.abs(h).toString(16).padStart(8, "0");
-}
-
 const STEPS = ["familyName","parentName","parentEmail","parentPin","confirmPin","kids"];
 
 // Starter content seeded on every new family. Three small daily tasks per kid
@@ -95,7 +86,7 @@ export default function CreateAccount() {
     }
     if (step === 2) {
       if (!draft.parentEmail.trim()) return "Please enter your email.";
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.parentEmail)) return "Please enter a valid email.";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.parentEmail.trim())) return "Please enter a valid email.";
     }
     if (step === 3) {
       if (!draft.parentPin.trim()) return "Please enter a PIN.";
@@ -174,7 +165,6 @@ export default function CreateAccount() {
         parentName: draft.parentName.trim(),
         parentEmail: email,
         parentEmailLower: email,
-        parentPin: draft.parentPin,
         isPro: false,
         proTier: null,
         stripeCustomerId: null,

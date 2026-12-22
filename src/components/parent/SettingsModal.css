@@ -3529,3 +3529,12 @@ button.settings-modal-save {
 .settings-ha-quiet-field .settings-ha-label {
   margin-top: 0;
 }
+
+/* Phone: the wide reason box was pushing the points box off the screen. */
+@media (max-width: 600px) {
+  .settings-reason-points-row .settings-input[type="text"],
+  .settings-reason-points-row input[placeholder="e.g. Good behaviour"] { min-width: 0 !important; }
+  .settings-reason-points-row > .settings-field { min-width: 0; }
+  .settings-bonus-footer .settings-notify-toggle-row { flex-direction: row !important; align-items: center !important; }
+  .settings-bonus-footer button.settings-toggle-btn { width: 48px !important; min-width: 48px; flex: none; }
+}

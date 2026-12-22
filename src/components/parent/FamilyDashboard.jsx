@@ -16,13 +16,6 @@ import { planStatus } from "../../util/plan";
 import { openSubscriptionPortal } from "../../firebase/stripe";
 import { trackEvent } from "../../util/analytics";
 
-const MOCK_KIDS = [
-  { id: "k1", name: "Simra",  points: 149, pointsPerDollarReward: 20, dollarRewardValue: 1, accentColour: "#f07a45", awaiting: [] },
-  { id: "k2", name: "Rayyan", points: 100, pointsPerDollarReward: 20, dollarRewardValue: 1, accentColour: "#3f84db", awaiting: [] },
-  { id: "k3", name: "Jinan",  points: 105, pointsPerDollarReward: 20, dollarRewardValue: 1, accentColour: "#2f9f8f", awaiting: [] },
-];
-const MOCK_FAMILY = { id: "f1", familyName: "Bulamas" };
-
 export default function FamilyDashboard() {
   const { family, kids, loadFamily } = useFamily();
   const { user, logout } = useAuth();

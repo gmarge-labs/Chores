@@ -1,0 +1,1 @@
+import{a as e}from"./firebase-BpeEswxQ.js";import{t}from"./config-C_3hB5v3.js";function n(n,r){try{if(!t)return;e(t,n,r||{})}catch(e){console.warn(`[analytics] event failed:`,n,e?.message)}}export{n as t};

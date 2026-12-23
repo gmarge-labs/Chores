@@ -5,6 +5,8 @@
 // (separate repo, deployed independently). v2 just calls them.
 // =============================================================================
 
+import { auth } from "./config";
+
 const REGION = "us-central1";
 const PROJECT = "chores-c605d";
 const FUNCTIONS_BASE = `https://${REGION}-${PROJECT}.cloudfunctions.net`;
@@ -48,6 +50,15 @@ export const STRIPE_TIERS = [
   },
 ];
 
+// The server works out whose billing this is from the login token.
+async function signedInHeaders() {
+  if (!auth.currentUser) throw new Error("Please log in again.");
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${await auth.currentUser.getIdToken()}`,
+  };
+}
+
 // Redirect to Stripe Checkout. Returns nothing — control transfers to Stripe.
 // On success Stripe redirects back to `${origin}?subscribed=true`,
 // on cancel back to `${origin}?cancelled=true`.
@@ -58,9 +69,8 @@ export async function startStripeCheckout(ownerUid, tierId) {
   const origin = window.location.origin;
   const res = await fetch(`${FUNCTIONS_BASE}/createCheckoutSession`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await signedInHeaders(),
     body: JSON.stringify({
-      ownerUid,
       priceId: tier.priceId,
       successUrl: `${origin}?subscribed=true`,
       cancelUrl: `${origin}?cancelled=true`,
@@ -81,9 +91,8 @@ export async function openSubscriptionPortal(ownerUid) {
   if (!ownerUid) throw new Error("Sign in before managing subscription.");
   const res = await fetch(`${FUNCTIONS_BASE}/createPortalSession`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await signedInHeaders(),
     body: JSON.stringify({
-      ownerUid,
       returnUrl: window.location.origin,
     }),
   });

@@ -68,6 +68,12 @@ export default function KidLogin() {
         }),
       });
       if (!res.ok) {
+        if (res.status === 429) {
+          setShake(true);
+          setError("Too many tries. Wait 15 minutes, then try again.");
+          setTimeout(() => { setPin(""); setShake(false); setError(""); }, 5000);
+          return;
+        }
         // Only blame the PIN when the server did; otherwise it's our problem.
         if (![400, 401, 403, 404].includes(res.status)) throw new Error(`kidLogin ${res.status}`);
         setShake(true);

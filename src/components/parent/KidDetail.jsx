@@ -325,6 +325,14 @@ export default function KidDetail() {
               delta: n.kind === "bonus" ? `+${n.points}` : `−${n.points}`,
               tone: n.kind === "bonus" ? "good" : "bad",
             })),
+            ...(kid.choreLog || []).map(e => ({
+              ts: e.ts,
+              kind: "chore",
+              emoji: "✅",
+              label: tasks.find(t => t.id === e.taskId)?.title || "Deleted chore",
+              delta: `+${e.points}`,
+              tone: "good",
+            })),
             ...kidClaims.map(c => ({
               ts: c.claimedAt,
               kind: "claim",

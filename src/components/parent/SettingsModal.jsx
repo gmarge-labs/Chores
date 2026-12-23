@@ -583,7 +583,7 @@ export default function SettingsModal({ onClose }) {
                             };
                             changeKid(kidId, k => ({
                               points: (k.points || 0) + points,
-                              notifications: [...(k.notifications || []), notif].slice(-20),
+                              notifications: [...(k.notifications || []), notif].slice(-60),
                               lifetimePointsEarned: (k.lifetimePointsEarned || 0) + points,
                             }));
                           });
@@ -688,7 +688,7 @@ export default function SettingsModal({ onClose }) {
                             };
                             changeKid(kidId, k => ({
                               points: Math.max(0, (k.points || 0) - points),
-                              notifications: [...(k.notifications || []), notif].slice(-20),
+                              notifications: [...(k.notifications || []), notif].slice(-60),
                               lifetimePointsLost: (k.lifetimePointsLost || 0) + points,
                             }));
                           });

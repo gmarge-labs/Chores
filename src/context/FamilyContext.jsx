@@ -7,6 +7,10 @@ import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection,
 
 const FamilyContext = createContext(null);
 
+// How much approved-chore history to keep on each kid (Reports looks back 30 days).
+const CHORE_LOG_DAYS = 45;
+const CHORE_LOG_MAX = 800;
+
 // Run a write; if it's refused, refresh the auth token once and retry. A refusal
 // usually means the token is missing its family claim.
 async function withFreshToken(fn) {
@@ -236,14 +240,22 @@ export function FamilyProvider({ children }) {
           const kidSnap = await tx.get(kidRef);
           if (kidSnap.exists()) {
             const kid = kidSnap.data();
+            // Reports reads this, because the task itself goes back to "due".
+            const log = kid.choreLog || [];
+            const last = log.findLastIndex(e => e.taskId === taskId);
+            const cutoff = Date.now() - CHORE_LOG_DAYS * 86400000;
+            const choreLog = approving
+              ? [...log.filter(e => e.ts >= cutoff), { taskId, points: pts, ts: Date.now() }].slice(-CHORE_LOG_MAX)
+              : log.filter((_, i) => i !== last);
             tx.update(kidRef, approving
               ? {
                   points: (kid.points || 0) + pts,
                   // Lifetime totals only ever go up; undo leaves them alone.
                   lifetimePointsEarned: (kid.lifetimePointsEarned || 0) + pts,
                   lifetimeTasksCompleted: (kid.lifetimeTasksCompleted || 0) + 1,
+                  choreLog,
                 }
-              : { points: Math.max(0, (kid.points || 0) - pts) });
+              : { points: Math.max(0, (kid.points || 0) - pts), choreLog });
           }
         }
         tx.update(taskRef, { status: to });

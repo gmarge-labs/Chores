@@ -30,17 +30,35 @@ function tsOf(x) {
   return 0;
 }
 
-// Compute one kid's per-period stats from real Firestore data.
-// Limitations: tasks don't carry a completion timestamp, so the chores list
-// shows current status only and task earnings count points from tasks that
-// are currently in `status: "completed"`. Bonus/penalty notifications and
-// reward claims have timestamps and are filtered properly.
+// Approved chores have been recorded since this date (local time).
+const HISTORY_START = new Date(2026, 11, 23).getTime();
+
+// Compute one kid's stats for a period. Approved chores come from kid.choreLog,
+// since daily and weekly tasks go back to "due" and forget they were done.
 function buildStats(kid, kidTasks, period) {
   const start = periodStartMs(period);
   const now = Date.now();
 
-  const completed = kidTasks.filter(t => t.status === "completed");
-  const taskEarned = completed.reduce((s, t) => s + (t.points || 0), 0);
+  const log = (kid.choreLog || []).filter(e => e.ts >= start);
+  const doneCount = log.length;
+  const taskEarned = log.reduce((s, e) => s + (e.points || 0), 0);
+
+  // One row per chore, with how many times it was done.
+  const byTask = new Map();
+  for (const e of log) {
+    const row = byTask.get(e.taskId) || {
+      name: kidTasks.find(t => t.id === e.taskId)?.title || "Deleted chore",
+      pts: 0, times: 0, done: true,
+    };
+    row.pts += e.points || 0;
+    row.times += 1;
+    byTask.set(e.taskId, row);
+  }
+  const doneRows = [...byTask.values()].sort((a, b) => b.times - a.times);
+  // What's still open only makes sense for today.
+  const openRows = period !== "today" ? [] : kidTasks
+    .filter(t => t.status !== "completed" && !byTask.has(t.id))
+    .map(t => ({ name: t.title, pts: t.points || 0, times: 0, done: false }));
 
   const notifs = (kid.notifications || []).filter(n => {
     const t = tsOf(n.ts);
@@ -58,11 +76,9 @@ function buildStats(kid, kidTasks, period) {
   return {
     earned: taskEarned + bonusPoints,
     spent:  claimsCost + penaltyPoints,
-    chores: kidTasks.map(t => ({
-      name: t.title,
-      pts:  t.points || 0,
-      done: t.status === "completed",
-    })),
+    doneCount,
+    openCount: openRows.length,
+    chores: [...doneRows, ...openRows],
     rewards: claims.map(c => ({ name: c.name, pts: c.cost || 0 })),
   };
 }
@@ -108,6 +124,12 @@ export default function ReportsModal({ onClose }) {
           ))}
         </div>
 
+        {kids.length > 0 && period !== "today" && periodStartMs(period) < HISTORY_START && (
+          <p className="reports-progress-label" style={{ margin: "0 0 10px" }}>
+            Chore history starts {new Date(HISTORY_START).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}. Earlier chores weren't recorded.
+          </p>
+        )}
+
         {/* Summary view */}
         {!selectedKid && kids.length === 0 && (
           <div className="reports-empty" style={{ padding: "40px 20px" }}>
@@ -119,8 +141,8 @@ export default function ReportsModal({ onClose }) {
           <div className="reports-summary-grid">
             {kids.map(k => {
               const d = k[period];
-              const done = d.chores.filter(c=>c.done).length;
               const total = d.chores.length;
+              const done = total - d.openCount;
               const pct = total > 0 ? Math.round((done/total)*100) : 0;
               return (
                 <button key={k.id} className="reports-kid-card"
@@ -136,16 +158,18 @@ export default function ReportsModal({ onClose }) {
                     <span className="reports-hero-label">pts</span>
                   </div>
                   <div className="reports-kid-stats">
-                    <div className="reports-stat-pill reports-stat-pill--green">✅ {done}/{total} chores</div>
+                    <div className="reports-stat-pill reports-stat-pill--green">✅ {period === "today" ? `${done}/${total} chores` : `${d.doneCount} done`}</div>
                     {d.rewards.length > 0
                       ? <div className="reports-stat-pill reports-stat-pill--amber">🎁 {d.rewards.length} redeemed</div>
                       : <div className="reports-stat-pill reports-stat-pill--neutral">🎁 0 redeemed</div>
                     }
                   </div>
-                  <div className="reports-progress-track">
-                    <div className="reports-progress-fill" style={{width:`${pct}%`}} />
-                  </div>
-                  <span className="reports-progress-label">{pct}% chores complete</span>
+                  {period === "today" && <>
+                    <div className="reports-progress-track">
+                      <div className="reports-progress-fill" style={{width:`${pct}%`}} />
+                    </div>
+                    <span className="reports-progress-label">{pct}% chores complete</span>
+                  </>}
                 </button>
               );
             })}
@@ -176,10 +200,13 @@ export default function ReportsModal({ onClose }) {
             <div className="reports-detail-cols">
               <div className="reports-detail-tile">
                 <h4 className="reports-tile-title">🧹 Chores</h4>
+                {pd.chores.length === 0 && (
+                  <div className="reports-empty"><span style={{fontSize:"2rem"}}>🧹</span><p>No approved chores yet</p></div>
+                )}
                 {pd.chores.map((c,i) => (
                   <div key={i} className={`reports-chore-row${c.done?" done":" pending"}`}>
                     <span className="reports-chore-badge">{c.done ? "✓" : "…"}</span>
-                    <span className="reports-chore-name">{c.name}</span>
+                    <span className="reports-chore-name">{c.name}{c.times > 1 ? ` ×${c.times}` : ""}</span>
                     <span className="reports-chore-pts">{c.done ? `+${c.pts}` : `${c.pts}`} pts</span>
                   </div>
                 ))}

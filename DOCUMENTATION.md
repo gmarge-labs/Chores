@@ -20,14 +20,11 @@ ChoreHeroes is a family chore tracker. Parents create chores; kids mark them don
 ```
                            Browsers
                               ↓
-┌──────────────────┐    ┌──────────────────┐
-│  GitHub Pages    │    │  Firebase Hosting│
-│  choreheroes.app │    │ chores-c605d.    │
-│   (production)   │    │     web.app      │
-│   gh-pages       │    │    (staging)     │
-└────────┬─────────┘    └────────┬─────────┘
-         │                       │
-         └────────────┬──────────┘
+         ┌─────────────────────────┐
+         │    Firebase Hosting     │
+         │    choreheroes.app      │
+         │  chores-c605d.web.app   │
+         └────────────┬────────────┘
                       ↓
             ┌─────────────────────┐
             │  React + Vite SPA   │
@@ -53,9 +50,10 @@ ChoreHeroes is a family chore tracker. Parents create chores; kids mark them don
 ```
 
 - **Project**: `chores-c605d` (Firebase project ID)
-- **Production URL**: https://choreheroes.app (served by GitHub Pages, repo `gmarge-labs/Chores`, branch `gh-pages`)
-- **Staging URL**: https://chores-c605d.web.app (Firebase Hosting)
-- Both URLs serve the SAME compiled bundle pointing at the SAME Firestore project. Staging is the latest build; production lags by however long since the last `gh-pages` push.
+- **Production URL**: https://choreheroes.app (Firebase Hosting, custom domain on `chores-c605d`)
+- **Same site**: https://chores-c605d.web.app. `firebase deploy --only hosting` updates both at once, so there is no separate staging site.
+- The `gh-pages` branch is no longer what choreheroes.app serves.
+- Cloud Functions (kid login, emails) need the Blaze plan.
 
 ---
 
@@ -248,21 +246,9 @@ cd /Users/halima/Documents/Playground/choreheroes-v2
 # Build
 npm run build
 
-# Stage to Firebase Hosting (chores-c605d.web.app)
+# Publish choreheroes.app (Firebase Hosting)
 firebase deploy --only hosting --project chores-c605d
-
-# Push production (choreheroes.app via GitHub Pages)
-git worktree add /tmp/gh-pages-deploy gh-pages
-rm -rf /tmp/gh-pages-deploy/*
-cp -R dist/. /tmp/gh-pages-deploy/
-cd /tmp/gh-pages-deploy
-git add -A && git commit -m "Deploy"
-git push origin gh-pages
-cd -
-git worktree remove /tmp/gh-pages-deploy
 ```
-
-GitHub Pages takes ~60 seconds to rebuild after the push.
 
 ### Firestore rules
 

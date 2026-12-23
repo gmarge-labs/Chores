@@ -1,5 +1,4 @@
 rules_version = '2';
-
 // =============================================================================
 // ChoreHeroes Firestore rules — per-family write isolation + read isolation
 // =============================================================================
@@ -8,13 +7,11 @@ rules_version = '2';
 // matching `familyId` claim cannot write to that family's data.
 //
 // Reads:
-//   - Family doc itself: any authed user (Login.jsx queries by parentEmailLower
-//     before claims are minted).
-//   - Kid public docs: any authed user (KidLogin avatar grid runs before the
-//     kid has a session).
+//   - Family doc: by exact ID for any signed-in user (kid login on a set-up
+//     device). Searching works only for the account's own email.
+//   - Kid public docs: any signed-in user who has the family ID.
 //   - Kid secrets (PINs): parent of this family OR the matching kid only.
-//   - Other subcollections (tasks, libraries, quest, email_events, ...):
-//     members only.
+//   - Other subcollections: members only.
 // =============================================================================
 
 service cloud.firestore {
@@ -36,47 +33,70 @@ service cloud.firestore {
         && request.auth.token.kidId == kidId;
     }
 
+    // Plan and billing fields belong to the Cloud Functions, never the browser.
+    function changesPlan() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'ownerUid', 'isPro', 'proTier', 'isTester', 'trialStartDate',
+        'stripeCustomerId', 'stripeSubscriptionId', 'subscriptionEndsAt'
+      ]);
+    }
+
     match /families/{familyId} {
 
-      // Family doc itself — public-readable so the parent-login email lookup
-      // works before claims are minted. The doc contains no secrets.
-      allow read: if isAuthed();
+      // One family by its ID (kid login on a set-up device needs this).
+      allow get: if isAuthed();
+      // Searching is limited to your own family (parent login does this).
+      allow list: if isAuthed()
+        && resource.data.parentEmailLower == request.auth.token.email;
 
       // Family doc creation — any authed user, but they must declare
       // themselves as the owner. CreateAccount uses this before claims are
       // minted (claims are minted right after, before subcollection writes).
       allow create: if isAuthed()
-        && request.resource.data.ownerUid == request.auth.uid;
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.get('isPro', false) == false
+        && request.resource.data.get('isTester', false) == false
+        && request.resource.data.get('proTier', null) == null;
 
       // Update / delete the family doc itself: parent of this family only.
-      allow update, delete: if isParent(familyId);
+      allow update: if isParent(familyId) && !changesPlan();
+      allow delete: if isParent(familyId);
 
       // Kid public docs — readable by any authed user (avatar grid in
       // KidLogin runs before the kid has a session). PINs live elsewhere
       // (see kid_secrets below) so this exposes nothing sensitive.
       match /kids/{kidId} {
         allow read:  if isAuthed();
-        allow write: if isMember(familyId);
+        allow create, delete: if isParent(familyId);
+        allow update: if isParent(familyId) || isKidSelf(familyId, kidId);
       }
 
       // Kid PINs — private. Only the family's parent or the kid themselves
-      // can read; only family members can write. No catch-all rule applies
+      // can read or write. No catch-all rule applies
       // here — Firestore unions rules across matching blocks, so a wider
       // catch-all would silently grant other members read access to siblings'
       // PINs. Explicit-path-only is the safe pattern.
       match /kid_secrets/{kidId} {
         allow read:  if isParent(familyId) || isKidSelf(familyId, kidId);
-        allow write: if isMember(familyId);
+        allow write: if isParent(familyId) || isKidSelf(familyId, kidId);
       }
 
       // Tasks subcollection — members only.
+      // Kids can only move their own chore to due/awaiting, never approve it.
       match /tasks/{taskId} {
-        allow read, write: if isMember(familyId);
+        allow read: if isMember(familyId);
+        allow create, delete: if isParent(familyId);
+        allow update: if isParent(familyId)
+          || (isKidSelf(familyId, resource.data.kidId)
+              && request.resource.data.status in ['due', 'awaiting']
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['status', 'lastResetAt']));
       }
 
       // Libraries doc(s) — members only.
       match /libraries/{doc} {
-        allow read, write: if isMember(familyId);
+        allow read: if isMember(familyId);
+        allow write: if isParent(familyId);
       }
 
       // Quest doc(s) — members only.

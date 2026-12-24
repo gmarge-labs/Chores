@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { FamilyProvider, useFamily } from "./context/FamilyContext";
 import { isTrialExpired } from "./util/plan";
 import SaveErrorToast from "./components/shared/SaveErrorToast";
+import { SIGNUPS_OPEN } from "./util/signups";
 
 // Route-level code-splitting: each screen ships in its own chunk so the first
 // load only downloads what's needed for the landing page. Vite/Rollup handles
@@ -12,6 +13,7 @@ import SaveErrorToast from "./components/shared/SaveErrorToast";
 // a common chunk automatically.
 const Landing            = lazy(() => import("./components/auth/Landing"));
 const CreateAccount      = lazy(() => import("./components/auth/CreateAccount"));
+const SignupsPaused      = lazy(() => import("./components/auth/SignupsPaused"));
 const Login              = lazy(() => import("./components/auth/Login"));
 const ForgotPin          = lazy(() => import("./components/auth/ForgotPin"));
 const AuthAction         = lazy(() => import("./components/auth/AuthAction"));
@@ -64,7 +66,7 @@ function AppRoutes() {
     <Suspense fallback={<LoadingFallback />}>
       <Routes>
         <Route path="/" element={<Landing />} />
-        <Route path="/create" element={<CreateAccount />} />
+        <Route path="/create" element={SIGNUPS_OPEN ? <CreateAccount /> : <SignupsPaused />} />
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-pin" element={<ForgotPin />} />
         <Route path="/auth-action" element={<AuthAction />} />

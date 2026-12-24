@@ -3,6 +3,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useEffect, useState } from "react";
 import RainbowTitle from "../shared/RainbowTitle";
 import Button from "../shared/Button";
+import { SIGNUPS_OPEN } from "../../util/signups";
 import "./Landing.css";
 
 const FLOATING_EMOJIS = [
@@ -118,15 +119,18 @@ export default function Landing() {
 
         <div className="glass-card landing__card">
           <div className="landing__buttons">
-            <Button variant="ocean" size="lg" fullWidth onClick={() => navigate("/create")}>
-              🚀 Start free trial
-            </Button>
+            {SIGNUPS_OPEN && (
+              <Button variant="ocean" size="lg" fullWidth onClick={() => navigate("/create")}>
+                🚀 Start free trial
+              </Button>
+            )}
             <Button variant="ocean" size="lg" fullWidth onClick={() => navigate("/login")}>
               Log in
             </Button>
             <Button variant="ocean" size="lg" fullWidth onClick={() => navigate("/kid-login")}>
               ✨ I'm a kid
             </Button>
+            {!SIGNUPS_OPEN && <p className="ch-signups-paused">New sign-ups are paused for now.</p>}
           </div>
 
           <div className="landing__links">
@@ -167,7 +171,7 @@ export default function Landing() {
         </section>
 
         {/* ── Pricing teaser ── */}
-        <section className="landing-section" aria-labelledby="pricing-heading">
+        {SIGNUPS_OPEN && <section className="landing-section" aria-labelledby="pricing-heading">
           <h2 id="pricing-heading" className="landing-section__title">Simple pricing</h2>
           <div className="landing-pricing-grid">
             <div className="landing-price-card">
@@ -197,13 +201,13 @@ export default function Landing() {
             </div>
           </div>
           <p className="landing-pricing-fineprint">14-day free trial · cancel anytime · no credit card to start</p>
-        </section>
+        </section>}
 
         {/* ── FAQ ── */}
         <section className="landing-section landing-section--faq" aria-labelledby="faq-heading">
           <h2 id="faq-heading" className="landing-section__title">FAQ</h2>
           <div className="landing-faq">
-            {FAQS.map((f, i) => {
+            {FAQS.filter(f => SIGNUPS_OPEN || !/trial/i.test(f.q)).map((f, i) => {
               const open = openFaq === i;
               return (
                 <details

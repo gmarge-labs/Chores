@@ -33,6 +33,12 @@ service cloud.firestore {
         && request.auth.token.kidId == kidId;
     }
 
+    // New sign-ups are paused. Existing families are not affected. To reopen,
+    // return true here and set PAUSED to false in src/util/signups.js.
+    function signupsOpen() {
+      return false;
+    }
+
     // Plan and billing fields belong to the Cloud Functions, never the browser.
     function changesPlan() {
       return request.resource.data.diff(resource.data).affectedKeys().hasAny([
@@ -52,7 +58,7 @@ service cloud.firestore {
       // Family doc creation — any authed user, but they must declare
       // themselves as the owner. CreateAccount uses this before claims are
       // minted (claims are minted right after, before subcollection writes).
-      allow create: if isAuthed()
+      allow create: if signupsOpen() && isAuthed()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.get('isPro', false) == false
         && request.resource.data.get('isTester', false) == false

@@ -9,6 +9,7 @@ import { ensureParentClaims } from "../../firebase/claims";
 import RainbowTitle from "../shared/RainbowTitle";
 import Button from "../shared/Button";
 import { trackEvent } from "../../util/analytics";
+import { SIGNUPS_OPEN } from "../../util/signups";
 import "./Login.css";
 
 export default function Login() {
@@ -155,14 +156,16 @@ export default function Login() {
               Log in
             </Button>
             <div className="login-link-bar">
-              <button
-                type="button"
-                className="login-link"
-                onClick={() => navigate("/create")}
-              >
-                Create account
-              </button>
-              <span className="login-link-sep" aria-hidden="true">·</span>
+              {SIGNUPS_OPEN && <>
+                <button
+                  type="button"
+                  className="login-link"
+                  onClick={() => navigate("/create")}
+                >
+                  Create account
+                </button>
+                <span className="login-link-sep" aria-hidden="true">·</span>
+              </>}
               <button
                 type="button"
                 className="login-link"

@@ -1,0 +1,11 @@
+.fit-list { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; position: relative; z-index: 1; }
+/* Scrolling stays only as a safety net for one item taller than the screen. */
+.fit-list > .fit-list-items { flex: 0 1 auto; min-height: 0; max-height: none !important; overflow-x: hidden; overflow-y: auto; position: relative; }
+.fit-pager { flex: none; height: 46px; display: flex; align-items: flex-end; justify-content: center; gap: 14px; margin-top: auto; }
+.fit-pager span { font-family: 'Baloo 2', cursive; font-weight: 900; font-size: 1rem; line-height: 40px; min-width: 48px; text-align: center; color: rgb(47,36,25); }
+.fit-pager button {
+  width: 48px; height: 40px; border-radius: 999px; border: 2px solid rgba(255,255,255,0.8); cursor: pointer;
+  font-family: 'Baloo 2', cursive; font-size: 1.5rem; font-weight: 900; line-height: 1; color: rgb(47,36,25);
+  background: rgba(255,255,255,0.75); box-shadow: 0 4px 10px rgba(63,43,24,0.18);
+}
+.fit-pager button:disabled { opacity: 0.35; cursor: default; }

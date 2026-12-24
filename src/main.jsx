@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import './fit-screen.css' // makes every signed-in screen fit without scrolling
 import AppErrorBoundary from './components/AppErrorBoundary.jsx'
 import { installGlobalErrorHandlers } from './util/errorReporting.js'
 

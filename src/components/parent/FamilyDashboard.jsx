@@ -6,6 +6,7 @@ import { useFamily } from "../../context/FamilyContext";
 import RainbowTitle from "../shared/RainbowTitle";
 import Button from "../shared/Button";
 import KidCard from "./KidCard";
+import FitList from "../shared/FitList";
 import "./FamilyDashboard.css";
 import SettingsModal from "./SettingsModal";
 import PricingModal from "./PricingModal";
@@ -124,11 +125,11 @@ export default function FamilyDashboard() {
         <Button variant="ghost" size="sm" onClick={logout}>Log out</Button>
       </div>
 
-      <div className="kid-grid">
+      <FitList className="kid-grid" label="kids">
         {kids.map(kid => (
           <KidCard key={kid.id} kid={kid} familyId={family?.id} />
         ))}
-      </div>
+      </FitList>
 
       <div className="dashboard-actions">
         <button className="action-btn action-btn--reports" onClick={() => setShowReports(true)}>Reports<span className="btn-bub"/><span className="btn-bub"/><span className="btn-bub"/><span className="btn-bub"/><span className="btn-bub"/><span className="btn-bub"/><span className="btn-bub"/><span className="btn-bub"/></button>

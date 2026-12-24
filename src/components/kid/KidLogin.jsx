@@ -9,6 +9,7 @@ import RainbowTitle from "../shared/RainbowTitle";
 import { ACCENT_PALETTE, lightFor } from "../../util/accentPalette";
 import { trackEvent } from "../../util/analytics";
 import "../shared/Button.css"; // this screen uses the ch-btn styles directly
+import FitList from "../shared/FitList";
 import "./KidLogin.css";
 
 const KID_LOGIN_URL = "https://us-central1-chores-c605d.cloudfunctions.net/kidLogin";
@@ -176,7 +177,7 @@ export default function KidLogin() {
         /* Step 1 — pick your avatar */
         <div className="kid-login-content">
           <p className="kid-login-prompt">Who are you?</p>
-          <div className="kid-avatar-grid">
+          <FitList className="kid-avatar-grid" label="kids">
             {kids.map((kid, idx) => {
               // Robust accent colors: missing or unrecognized colors fall back
               // to a palette entry by index so every tile renders glassy.
@@ -205,11 +206,11 @@ export default function KidLogin() {
               </button>
               );
             })}
-          </div>
+          </FitList>
         </div>
       ) : (
         /* Step 2 — enter PIN */
-        <div className="kid-login-content">
+        <div className="kid-login-content kid-login-content--pin">
           <div
             className="kid-pin-card"
             style={{ '--accent': selectedKid.accentColour, '--accent-light': lightFor(selectedKid.accentColour) }}

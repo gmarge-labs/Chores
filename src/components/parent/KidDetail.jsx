@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useFamily } from "../../context/FamilyContext";
 import { useNavigate, useParams } from "react-router-dom";
+import FitList from "../shared/FitList";
+import LaneTabs from "../shared/LaneTabs";
 import "./KidDetail.css";
 import AddTaskModal from "./AddTaskModal";
 import SettingsModal from "./SettingsModal";
@@ -28,6 +30,8 @@ export default function KidDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [activePanel, setActivePanel] = useState("dashboard");
+  const [laneChoice, setLane] = useState(null); // phones show one list at a time
+  const [claimLane, setClaimLane] = useState(0);
   const [showAddTask, setShowAddTask] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [displayPoints, setDisplayPoints] = useState(0);
@@ -93,6 +97,9 @@ export default function KidDetail() {
       </div>
     );
   }
+
+  // Open on whatever needs the parent: chores waiting for approval, else due.
+  const lane = laneChoice ?? (kid.awaiting.length > 0 ? 1 : 0);
 
   return (
     <div className="kid-detail-page" style={{ '--accent': accent.deep, '--accent-light': accent.light }}>
@@ -162,13 +169,18 @@ export default function KidDetail() {
               <button className="add-task-btn" onClick={() => setShowAddTask(true)}>+ Add Task</button>
             </div>
 
-            <div className="task-columns">
+            <LaneTabs active={lane} onChange={setLane} lanes={[
+              { label: "Due", count: kid.due.length },
+              { label: "Waiting", count: kid.awaiting.length },
+              { label: "Completed", count: kid.completed.length },
+            ]} />
+            <div className="task-columns" data-lane={lane}>
               {/* Due */}
               <section className="task-lane">
                 <span className="tile-bubbles" aria-hidden="true"><span/><span/><span/><span/><span/></span>
                 <span className="lane-shimmer" aria-hidden="true"/>
                 <h3>Due</h3>
-                <div className="task-stack">
+                <FitList className="task-stack" label="chores">
                   {kid.due.length === 0 && <p className="empty-msg">Nothing due right now.</p>}
                   {kid.due.map(task => (
                     <article key={task.id} className="task-card" style={{ position: "relative" }}>
@@ -181,7 +193,7 @@ export default function KidDetail() {
                       <button className="task-done-btn" onClick={() => moveTask(task.id, "due", "awaiting")}>Done</button>
                     </article>
                   ))}
-                </div>
+                </FitList>
               </section>
 
               {/* Awaiting */}
@@ -189,7 +201,7 @@ export default function KidDetail() {
                 <span className="tile-bubbles" aria-hidden="true"><span/><span/><span/><span/><span/></span>
                 <span className="lane-shimmer" aria-hidden="true"/>
                 <h3>Awaiting approval</h3>
-                <div className="task-stack">
+                <FitList className="task-stack" label="chores">
                   {kid.awaiting.length === 0 && <div className="empty-state"><span className="empty-icon">⏳</span><p className="empty-msg">Nothing waiting yet</p></div>}
                   {kid.awaiting.map(task => (
                     <article key={task.id} className="task-card" style={{ position: "relative" }}>
@@ -205,7 +217,7 @@ export default function KidDetail() {
                       </div>
                     </article>
                   ))}
-                </div>
+                </FitList>
               </section>
 
               {/* Completed */}
@@ -213,7 +225,7 @@ export default function KidDetail() {
                 <span className="tile-bubbles" aria-hidden="true"><span/><span/><span/><span/><span/></span>
                 <span className="lane-shimmer" aria-hidden="true"/>
                 <h3>Completed</h3>
-                <div className="task-stack">
+                <FitList className="task-stack" label="chores">
                   {kid.completed.length === 0 && <div className="empty-state"><span className="empty-icon">🌟</span><p className="empty-msg">Nothing completed yet</p></div>}
                   {kid.completed.map(task => (
                     <article key={task.id} className="task-card" style={{ position: "relative" }}>
@@ -226,7 +238,7 @@ export default function KidDetail() {
                       <button className="task-undo-btn" onClick={() => moveTask(task.id, "completed", "due")}>Undo</button>
                     </article>
                   ))}
-                </div>
+                </FitList>
               </section>
             </div>
           </>
@@ -267,12 +279,16 @@ export default function KidDetail() {
                 <h2>Rewards claimed</h2>
                 {pending.length > 0 && <span className="due-badge">{pending.length} to fulfill</span>}
               </div>
-              <div className="task-columns">
+              <LaneTabs active={claimLane} onChange={setClaimLane} lanes={[
+                { label: "To give", count: pending.length },
+                { label: "Fulfilled", count: fulfilled.length },
+              ]} />
+              <div className="task-columns" data-lane={claimLane}>
                 <section className="task-lane">
                   <span className="tile-bubbles" aria-hidden="true"><span/><span/><span/><span/><span/></span>
                   <span className="lane-shimmer" aria-hidden="true"/>
                   <h3>Needs follow-through</h3>
-                  <div className="task-stack">
+                  <FitList className="task-stack" label="chores">
                     {pending.length === 0 && <div className="empty-state"><span className="empty-icon">🎁</span><p className="empty-msg">Nothing to fulfill</p></div>}
                     {pending.map(c => (
                       <Row
@@ -281,13 +297,13 @@ export default function KidDetail() {
                         action={<button className="task-done-btn" onClick={() => setClaimStatus(c.claimedAt, "fulfilled")}>Mark fulfilled</button>}
                       />
                     ))}
-                  </div>
+                  </FitList>
                 </section>
                 <section className="task-lane">
                   <span className="tile-bubbles" aria-hidden="true"><span/><span/><span/><span/><span/></span>
                   <span className="lane-shimmer" aria-hidden="true"/>
                   <h3>Fulfilled</h3>
-                  <div className="task-stack">
+                  <FitList className="task-stack" label="chores">
                     {fulfilled.length === 0 && <div className="empty-state"><span className="empty-icon">🌟</span><p className="empty-msg">Nothing yet</p></div>}
                     {fulfilled.map(c => (
                       <Row
@@ -296,7 +312,7 @@ export default function KidDetail() {
                         action={<button className="task-undo-btn" onClick={() => setClaimStatus(c.claimedAt, "pending")}>Restore</button>}
                       />
                     ))}
-                  </div>
+                  </FitList>
                 </section>
               </div>
             </>
@@ -353,10 +369,7 @@ export default function KidDetail() {
           };
 
           const StatTile = ({ emoji, label, value, sub, color }) => (
-            <div style={{
-              flex: "1 1 140px",
-              minWidth: 140,
-              padding: "14px 16px",
+            <div className="stat-tile" style={{
               borderRadius: 18,
               border: "2px solid rgba(255,255,255,0.85)",
               boxShadow: "rgba(97,74,41,0.18) 0px 8px 24px, rgba(255,255,255,0.5) 0px 2px 0px inset",
@@ -380,7 +393,7 @@ export default function KidDetail() {
               </div>
 
               {/* Stat tiles */}
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 18 }}>
+              <div className="stat-tiles">
                 <StatTile emoji="💎" label="Current points"   value={kid.points || 0} color={accent.deep} />
                 <StatTile emoji="✅" label="Tasks completed"   value={lifetimeTasksCompleted} sub={`${tasksAwaitingNow} awaiting · ${tasksDueNow} due`} />
                 <StatTile emoji="🏆" label="Rewards claimed"   value={kidClaims.length} sub={pendingClaims > 0 ? `${pendingClaims} to fulfill` : `${fulfilledClaims} fulfilled`} />
@@ -390,17 +403,10 @@ export default function KidDetail() {
               </div>
 
               {/* Recent activity timeline */}
-              <h3 style={{ fontFamily: "'Baloo 2', cursive", color: "white", margin: "8px 0 10px", textShadow: "0 2px 6px rgba(0,0,0,0.35)" }}>
+              <h3 style={{ fontFamily: "'Baloo 2', cursive", color: "white", margin: "0 0 8px", textShadow: "0 2px 6px rgba(0,0,0,0.35)" }}>
                 Recent activity
               </h3>
-              <div style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 8,
-                maxHeight: 260,
-                overflowY: "auto",
-                paddingRight: 4,
-              }}>
+              <FitList label="activity" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {feed.length === 0 && (
                   <div className="empty-state"><span className="empty-icon">📭</span><p className="empty-msg">No activity yet</p></div>
                 )}
@@ -421,7 +427,7 @@ export default function KidDetail() {
                     </span>
                   </div>
                 ))}
-              </div>
+              </FitList>
 
             </>
           );

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useFamily } from "../../context/FamilyContext";
+import FitList from "../shared/FitList";
 import "./ReportsModal.css";
 import { ACCENT_PALETTE, lightFor } from "../../util/accentPalette";
 
@@ -138,7 +139,7 @@ export default function ReportsModal({ onClose }) {
           </div>
         )}
         {!selectedKid && kids.length > 0 && (
-          <div className="reports-summary-grid">
+          <FitList className="reports-summary-grid" label="kids">
             {kids.map(k => {
               const d = k[period];
               const total = d.chores.length;
@@ -173,7 +174,7 @@ export default function ReportsModal({ onClose }) {
                 </button>
               );
             })}
-          </div>
+          </FitList>
         )}
 
         {/* Drill-down view */}
@@ -203,6 +204,7 @@ export default function ReportsModal({ onClose }) {
                 {pd.chores.length === 0 && (
                   <div className="reports-empty"><span style={{fontSize:"2rem"}}>🧹</span><p>No approved chores yet</p></div>
                 )}
+                {pd.chores.length > 0 && <FitList className="reports-rows" label="chores">
                 {pd.chores.map((c,i) => (
                   <div key={i} className={`reports-chore-row${c.done?" done":" pending"}`}>
                     <span className="reports-chore-badge">{c.done ? "✓" : "…"}</span>
@@ -210,6 +212,7 @@ export default function ReportsModal({ onClose }) {
                     <span className="reports-chore-pts">{c.done ? `+${c.pts}` : `${c.pts}`} pts</span>
                   </div>
                 ))}
+                </FitList>}
               </div>
 
               <div className="reports-detail-tile">
@@ -217,12 +220,14 @@ export default function ReportsModal({ onClose }) {
                 {pd.rewards.length === 0
                   ? <div className="reports-empty"><span style={{fontSize:"2rem"}}>🎯</span><p>No rewards redeemed yet</p></div>
                   : <>
+                    <FitList className="reports-rows" label="rewards">
                     {pd.rewards.map((r,i) => (
                       <div key={i} className="reports-reward-row">
                         <span className="reports-reward-name">{r.name}</span>
                         <span className="reports-reward-cost">−{r.pts} pts</span>
                       </div>
                     ))}
+                    </FitList>
                     <div className="reports-reward-total">
                       <span className="reports-reward-total-label">Total spent</span>
                       <span className="reports-reward-cost reports-reward-cost--lg">−{pd.spent} pts</span>

@@ -7,6 +7,8 @@ import Background from "../shared/Background";
 import KidDashboardTour from "./KidDashboardTour";
 import { ACCENT_PALETTE } from "../../util/accentPalette";
 import { trackEvent } from "../../util/analytics";
+import FitList from "../shared/FitList";
+import LaneTabs from "../shared/LaneTabs";
 import "../parent/KidDetail.css";
 import "./KidDashboard.css";
 
@@ -39,6 +41,7 @@ export default function KidDashboard() {
   // points, dollar value, and tasks-left at a glance. They tap "Let's go →"
   // to switch to "dashboard" (task lanes).
   const [view, setView] = useState("summary");
+  const [lane, setLane] = useState(0); // phones show one list at a time
   const [animPoints, setAnimPoints] = useState(0);
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -445,7 +448,7 @@ export default function KidDashboard() {
         </div>
       </header>
 
-      <section className={"kid-detail-card" + (view === "settings" ? " kid-detail-card--auto-height" : "")}>
+      <section className={"kid-detail-card" + (view === "settings" ? " kid-detail-card--settings" : "")}>
         <span className="panel-bubbles" aria-hidden="true"><span/><span/><span/></span>
 
         {view === "dashboard" && (
@@ -457,12 +460,17 @@ export default function KidDashboard() {
               )}
             </div>
 
-            <div className="task-columns">
+            <LaneTabs active={lane} onChange={setLane} lanes={[
+              { label: "Due", count: due.length },
+              { label: "Waiting", count: awaiting.length },
+              { label: "Completed", count: completed.length },
+            ]} />
+            <div className="task-columns" data-lane={lane}>
               <section className="task-lane">
                 <span className="tile-bubbles" aria-hidden="true"><span/><span/><span/><span/><span/></span>
                 <span className="lane-shimmer" aria-hidden="true"/>
                 <h3>Due</h3>
-                <div className="task-stack">
+                <FitList className="task-stack" label="chores">
                   {due.length === 0 && (
                     <div className="kid-empty kid-empty--due">
                       <div className="kid-empty-art" aria-hidden="true">🎯</div>
@@ -493,13 +501,13 @@ export default function KidDashboard() {
                       </div>
                     </article>
                   ))}
-                </div>
+                </FitList>
               </section>
 
               <section className="task-lane">
                 <span className="tile-bubbles" aria-hidden="true"><span/><span/><span/><span/><span/></span>
                 <h3>Awaiting approval</h3>
-                <div className="task-stack">
+                <FitList className="task-stack" label="chores">
                   {awaiting.length === 0 && (
                     <div className="kid-empty kid-empty--awaiting">
                       <div className="kid-empty-art" aria-hidden="true">⏳</div>
@@ -517,13 +525,13 @@ export default function KidDashboard() {
                       <span className="task-card__status">⏳</span>
                     </article>
                   ))}
-                </div>
+                </FitList>
               </section>
 
               <section className="task-lane">
                 <span className="tile-bubbles" aria-hidden="true"><span/><span/><span/><span/><span/></span>
                 <h3>Completed</h3>
-                <div className="task-stack">
+                <FitList className="task-stack" label="chores">
                   {completed.length === 0 && (
                     <div className="kid-empty kid-empty--completed">
                       <div className="kid-empty-art" aria-hidden="true">🌟</div>
@@ -541,7 +549,7 @@ export default function KidDashboard() {
                       <span className="task-card__status">✓</span>
                     </article>
                   ))}
-                </div>
+                </FitList>
               </section>
             </div>
 
@@ -599,7 +607,7 @@ export default function KidDashboard() {
                   </div>
                 );
               })()}
-              <div className="kid-rewards-grid">
+              <FitList className="kid-rewards-grid" label="rewards">
               {(rewardLibrary || []).length === 0 && (
                 <div className="kid-empty kid-empty--awaiting" style={{ gridColumn: "1 / -1" }}>
                   <div className="kid-empty-art" aria-hidden="true">🎁</div>
@@ -637,7 +645,7 @@ export default function KidDashboard() {
                   </div>
                 );
               })}
-            </div>
+            </FitList>
             </>
           </>
         )}
@@ -742,11 +750,10 @@ export default function KidDashboard() {
               onMouseEnter={e => { e.currentTarget.style.transform = "scale(1.08)"; e.currentTarget.style.filter = "brightness(1.1)"; }}
               onMouseLeave={e => { e.currentTarget.style.transform = "scale(1)"; e.currentTarget.style.filter = "brightness(1)"; }}
             >×</button>
-            <div style={{ padding: "8px 0 4px", textAlign: "center" }}>
+            <div className="hall-head">
               <h2 style={{
                 fontFamily: "'Baloo 2', cursive",
                 fontWeight: 900,
-                fontSize: "2.4rem",
                 margin: 0,
                 letterSpacing: "1.5px",
                 background: "linear-gradient(90deg, #ffd24d, #ff8a3d, #ff5836, #c84cff, #4dc8ff, #ffd24d)",
@@ -763,22 +770,13 @@ export default function KidDashboard() {
                 fontFamily: "'Baloo 2', cursive",
                 fontWeight: 900,
                 color: "#fff",
-                margin: "10px 0 24px",
-                fontSize: "1.35rem",
-                letterSpacing: "0.5px",
+                                letterSpacing: "0.5px",
                 textShadow: "0 2px 0 rgba(0,0,0,0.35), 0 4px 14px rgba(0,0,0,0.55), 0 0 18px rgba(255,200,80,0.35)",
               }}>
                 Who's leading the pack today?
               </p>
             </div>
-            <div style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 12,
-              padding: "0 4px 8px",
-              maxHeight: 420,
-              overflowY: "auto",
-            }}>
+            <FitList label="heroes" style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 4px 8px" }}>
               {[...kids].sort((a, b) => (b.points || 0) - (a.points || 0)).map((k, idx) => {
                 const isMe = k.id === kid.id;
                 const kidRank = getRank(k.points || 0, family?.heroThresholds);
@@ -845,7 +843,7 @@ export default function KidDashboard() {
                   </article>
                 );
               })}
-            </div>
+            </FitList>
           </>
         )}
       </section>
@@ -853,7 +851,7 @@ export default function KidDashboard() {
       {/* Hall of Heroes CTA — lives outside the main dashboard card so it sits
           below it as its own row, only visible on the dashboard view. */}
       {view === "dashboard" && (
-        <div style={{ marginTop: 16, marginBottom: 10, display: "flex", justifyContent: "center" }}>
+        <div className="hall-cta">
           <button
             onClick={() => setView("leaderboard")}
             style={{

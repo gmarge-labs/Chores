@@ -258,7 +258,8 @@ export function FamilyProvider({ children }) {
               : { points: Math.max(0, (kid.points || 0) - pts), choreLog });
           }
         }
-        tx.update(taskRef, { status: to });
+        // Approved without being marked done first: count it as done now.
+        tx.update(taskRef, { status: to, ...(approving && task.status === "due" && { lastResetAt: serverTimestamp() }) });
         return { ok: true, awarded: approving ? pts : 0 };
       }));
     } catch (err) {
@@ -293,7 +294,12 @@ export function FamilyProvider({ children }) {
   const updateTaskStatus = useCallback(async (taskId, status) => {
     if (!familyId) return false;
     try {
-      await withFreshToken(() => updateDoc(doc(db, "families", familyId, "tasks", taskId), { status }));
+      await withFreshToken(() => updateDoc(doc(db, "families", familyId, "tasks", taskId), {
+        status,
+        // Remember when it was done, so an approved chore stays in Completed until
+        // its next day or week instead of returning straight away.
+        ...(status === "awaiting" && { lastResetAt: serverTimestamp() }),
+      }));
       return true;
     } catch (err) {
       reportSaveError("FamilyContext.updateTaskStatus", err);
@@ -313,8 +319,9 @@ export function FamilyProvider({ children }) {
   }, [familyId, reportSaveError]);
 
   // Recurring task reset — flips approved tasks back to "due" when
-  // their next occurrence has come around. "Daily" resets at midnight (start
-  // of new local day). "Weekly" resets 7 days after lastResetAt. "One-time"
+  // their next occurrence has come around. lastResetAt is also set when a
+  // chore is marked done. "Daily" resets at midnight (start of new local day).
+  // "Weekly" resets 7 days after lastResetAt. "One-time"
   // and tasks with no schedule field never recur (back-compat for tasks
   // created before this feature).
   // Reads from a ref so the interval effect doesn't re-create on every snapshot.
